@@ -57,7 +57,7 @@ python3.14 -m venv .venv/latest
 These commands use POSIX paths; on Windows, use each environment's
 `Scripts\python.exe` and its activation script. CI runs both environments.
 The latest fixture-supported version may lag the newest Home Assistant release;
-see [`maintainer.md`](maintainer.md#home-assistant-compatibility) for
+see [`maintainer.md`](maintainer.md#home-assistant-compatibility-monitoring) for
 update monitoring.
 
 All tests should pass in both environments. The suite covers:
