@@ -1,0 +1,124 @@
+# Maintainer Guide
+
+## Supported Baseline
+
+The integration supports Home Assistant 2026.9.0 or newer, declared in
+`hacs.json`. CI uses Ubuntu 24.04 and Python 3.14.2 with two isolated fixture
+environments:
+
+- **Minimum** (`requirements_test.txt`): the declared minimum Home Assistant.
+  Excluded from Dependabot; update its plugin, pytest, pytest-asyncio,
+  pytest-cov and pytest-socket together only when intentionally changing the
+  minimum.
+- **Latest** (`requirements/latest/requirements.txt`): the newest Home
+  Assistant version supported by the fixture plugin. Dependabot proposes
+  updates; merge only after both suites pass.
+
+Validation checks that the installed Home Assistant matches `hacs.json`, so
+changing the minimum without updating its stack fails. When changing the
+minimum, keep setup-python, Ruff, test requirements, HACS metadata and user
+documentation aligned. Each environment runs the full suite and requires at
+least 80% integration-only line coverage; mypy and Ruff run once.
+
+Runtime files belong in `custom_components/sh_entity_status`. HACS installs
+from tagged repository files; there is no ZIP release.
+
+## Validation
+
+CI and releases share `.github/actions/validate` (readiness, Ruff, mypy, tests
+on both stacks, hassfest, and HACS for public repositories). Run locally:
+
+```bash
+python scripts/release.py check --require-integration
+```
+
+The readiness check verifies integration files, manifest and HACS metadata,
+the minimum Home Assistant version in `hacs.json`, a matching `homeassistant`
+pin in `requirements_test.txt`, and integration tests. Keep
+`tool.smarthass.integration-ready = true` only while these pass.
+
+## Releases
+
+Run **Actions → Release → Run workflow** on `main`. Inputs: `bump`
+(patch/minor/major), optional `version`, `prerelease`, `dry-run` and
+`recover-version`.
+
+1. `prepare` (protected by the `release` environment) freezes `main`, picks the
+   next version (highest of `manifest.json` and published releases) and creates
+   a local commit changing only `manifest.json`, with a
+   `SmartHass-Release: X.Y.Z` trailer.
+2. The candidate is validated with the shared validate action.
+3. A short-lived GitHub App token atomically pushes the commit and annotated
+   `vX.Y.Z` tag, aborting if `main` moved during validation.
+4. `publish` verifies the tag still points at the validated commit and creates
+   the GitHub release with generated notes.
+
+If publishing fails after the tag exists, rerun with `recover-version` set (no
+bump); `scripts/release.py recover` re-verifies the tagged commit.
+
+### Prereleases
+
+Select `prerelease` for a tester version such as `1.0.12rc1`, then `rc2`.
+Leave `version` blank to use the bump, or enter the stable target (`1.0.12`,
+not the `rc` suffix). The workflow validates a separate candidate, pushes only
+its tag and publishes a GitHub prerelease. It does not update `main` or the
+latest stable release. Testers enable HACS's **Pre-release** switch; the
+prerelease must be newer than the latest stable release to be offered. See
+[Home Assistant's prerelease guide](https://contributors.home-assistant.io/marketplace/guides/releases/#pre-releases).
+To recover, pass the full version (for example `1.0.12rc1`) to
+`recover-version`.
+
+### Beta test builds
+
+To sample-test a branch before merging, set the branch manifest to a beta
+version such as `1.0.13b1` and publish a manual tag and GitHub pre-release.
+Readiness accepts beta versions so CI passes on the branch. A beta is an
+unreleased test build: the release workflow ignores it when choosing the next
+version (it uses the highest published stable release), so a beta manifest that
+reaches `main` does not block the next release. Prefer restoring the manifest
+before merging.
+
+### Dry runs
+
+`dry-run` validates without pushing or publishing. To test a change before
+merging, run the workflow on the feature branch with `dry-run` enabled
+(optionally with `prerelease`). It uses the same release script and validation
+action on a candidate based on the branch, but does not use the release
+environment or App credentials, push, or publish. Non-dry runs and recovery are
+restricted to `main`. Private repositories may run dry runs, but production
+releases require public visibility and HACS validation.
+
+## Home Assistant Compatibility Monitoring
+
+CI runs weekly and compares the newest stable Home Assistant on PyPI, the
+version pinned by the newest fixture plugin, and the configured latest plugin.
+The update-check job fails if the plugin lags Home Assistant, a plugin update
+is unapplied, or metadata cannot be verified. That is a compatibility gap, not
+evidence the integration is broken; the pinned test jobs still run. Check the
+scheduled run logs and Dependabot PRs; GitHub notification settings determine
+how failures reach maintainers.
+
+## GitHub Setup
+
+Configure hosting settings separately from the repository files. Pushes made
+with `GITHUB_TOKEN` cannot bypass branch protection, so releases use a GitHub
+App token.
+
+1. Install the release App only on `NateGr/sh-hass-entity-status` with
+   **Contents: read and write** and required metadata access. Avoid
+   administration or workflow permissions.
+2. Restrict the `release` environment to `main`. Add a required reviewer only
+   if manual approval is wanted.
+3. Store the App client ID as environment variable `RELEASE_APP_CLIENT_ID` and
+   the private key as environment secret `RELEASE_APP_PRIVATE_KEY`. Never
+   commit or share the key.
+4. Require the `Validate` CI check and pull requests for `main`; let the App
+   bypass that ruleset so it can push validated release commits.
+5. Protect `main` from deletion and force pushes without an App bypass, and
+   protect `v*` tags from updates and deletion while allowing release tag
+   creation. Review existing rules and bypass actors first.
+
+Actions are pinned to commits, but their wrappers may run mutable upstream
+container images. A dry run does not exercise App token creation, the push or
+publication; after a controlled release, verify the release/tag SHA and
+installation in HACS.

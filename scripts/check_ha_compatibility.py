@@ -39,10 +39,9 @@ def check_updates(homeassistant: dict, plugin: dict, requirements: str) -> None:
     latest_ha = homeassistant["version"]
     stable_version(latest_ha)
     plugin_version = plugin["version"]
-    dependencies = plugin["requires_dist"]
     pinned_ha = [
         match.group(1)
-        for dependency in dependencies
+        for dependency in plugin["requires_dist"]
         if (match := re.fullmatch(r"homeassistant==([^\s;]+)", dependency, re.IGNORECASE))
     ]
     if len(pinned_ha) != 1:

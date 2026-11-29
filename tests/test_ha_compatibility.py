@@ -1,4 +1,4 @@
-"""Test Home Assistant compatibility baseline and update checks."""
+"""Tests for Home Assistant compatibility monitoring."""
 
 import pytest
 
@@ -55,6 +55,12 @@ def test_updates_match_latest_stable():
             {"version": "0.13.375", "requires_dist": []},
             REQUIREMENTS,
             "exactly one Home Assistant",
+        ),
+        (
+            {"version": "2026.10.4"},
+            {"version": "0.13.375", "requires_dist": ["homeassistant==2026.10.4"]},
+            "",
+            "pin exactly one fixture",
         ),
     ],
 )
