@@ -170,9 +170,10 @@ def check_readiness(root: Path, *, require_integration: bool = False) -> bool:
         raise ValueError("Set hacs.homeassistant to the verified minimum HA version.")
     if hacs.get("zip_release") or "filename" in hacs:
         raise ValueError("Use tagged repository files, not custom HACS ZIP releases.")
+    tooling_tests = {"test_release.py", "test_ha_compatibility.py"}
     tests = list((root / "tests").rglob("test_*.py"))
-    if not any(path.name != "test_release.py" for path in tests):
-        raise ValueError("Import integration tests; release-helper tests alone are insufficient.")
+    if not any(path.name not in tooling_tests for path in tests):
+        raise ValueError("Import integration tests; release-tooling tests alone are insufficient.")
     requirements = (root / "requirements_test.txt").read_text(encoding="utf-8")
     homeassistant_pin = re.search(r"^homeassistant==(\S+)$", requirements, re.MULTILINE)
     if not homeassistant_pin or homeassistant_pin.group(1) != hacs.get("homeassistant"):

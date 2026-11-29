@@ -165,6 +165,14 @@ def test_missing_import_assets(imported_repository, relative):
         check_readiness(imported_repository)
 
 
+def test_tooling_tests_do_not_count_as_integration_tests(imported_repository):
+    (imported_repository / "tests/test_config_flow.py").unlink()
+    write_file(imported_repository, "tests/test_release.py", "")
+    write_file(imported_repository, "tests/test_ha_compatibility.py", "")
+    with pytest.raises(ValueError, match="integration tests"):
+        check_readiness(imported_repository)
+
+
 @pytest.mark.parametrize(
     "field", ["domain", "name", "documentation", "issue_tracker", "codeowners"]
 )
