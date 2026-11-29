@@ -353,4 +353,4 @@ If you want to submit a pull request, use this flow:
 If your change affects behavior, update tests and user-facing docs in the same pull request.
 Review the repository license before submitting changes. See [`LICENSE`](LICENSE).
 
-For release workflow details, see [`docs/release_setup.md`](docs/release_setup.md).
+For release workflow details, see [`docs/maintainer.md`](docs/maintainer.md).

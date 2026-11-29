@@ -20,7 +20,7 @@ python -m coverage report --include='*/custom_components/sh_entity_status/*' --f
 
 4. Run the tests in the separate latest fixture-supported environment below.
 5. Push your branch and open a pull request.
-6. Releases are cut by maintainers from the **Release** workflow (see [`release_setup.md`](release_setup.md)).
+6. Releases are cut by maintainers from the **Release** workflow (see [`maintainer.md`](maintainer.md)).
 
 ## Development Environment Setup
 
@@ -57,7 +57,7 @@ python3.14 -m venv .venv/latest
 These commands use POSIX paths; on Windows, use each environment's
 `Scripts\python.exe` and its activation script. CI runs both environments.
 The latest fixture-supported version may lag the newest Home Assistant release;
-see [`release_setup.md`](release_setup.md#home-assistant-compatibility) for
+see [`maintainer.md`](maintainer.md#home-assistant-compatibility) for
 update monitoring.
 
 All tests should pass in both environments. The suite covers:
@@ -151,5 +151,5 @@ Config flow, sensor, and service tests use the `hass` fixture from `pytest-homea
 CI and the release workflow use the same validation action for readiness, Ruff
 lint and formatting, mypy, minimum and latest fixture-supported Home Assistant
 tests, integration-only coverage, hassfest, and public HACS validation. See
-[`release_setup.md`](release_setup.md) for both test stacks, update monitoring,
+[`maintainer.md`](maintainer.md) for both test stacks, update monitoring,
 and release safeguards.
