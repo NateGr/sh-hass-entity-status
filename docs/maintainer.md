@@ -68,6 +68,16 @@ prerelease must be newer than the latest stable release to be offered. See
 To recover, pass the full version (for example `1.0.12rc1`) to
 `recover-version`.
 
+### Beta test builds
+
+To sample-test a branch before merging, set the branch manifest to a beta
+version such as `1.0.13b1` and publish a manual tag and GitHub pre-release.
+Readiness accepts beta versions so CI passes on the branch. A beta is an
+unreleased test build: the release workflow ignores it when choosing the next
+version (it uses the highest published stable release), so a beta manifest that
+reaches `main` does not block the next release. Prefer restoring the manifest
+before merging.
+
 ### Dry runs
 
 `dry-run` validates without pushing or publishing. To test a change before

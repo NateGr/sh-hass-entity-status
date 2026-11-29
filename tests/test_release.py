@@ -70,6 +70,12 @@ def test_release_baseline_uses_all_pages_and_ignores_unpublished_versions():
     assert release_baseline("0.2.0", []) == "0.2.0"
 
 
+def test_release_baseline_ignores_beta_manifest():
+    pages = [[{"tag_name": "v0.4.0", "draft": False, "prerelease": False}]]
+    assert release_baseline("1.0.0b1", pages) == "0.4.0"
+    assert release_baseline("1.0.0b1", []) == "0.0.0"
+
+
 def write_file(root: Path, relative: str, content: str):
     path = root / relative
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -240,6 +246,18 @@ def test_prepare_updates_only_version(git_repository):
     candidate = json.loads((git_repository / MANIFEST).read_text(encoding="utf-8"))
     verify_release_metadata(previous, candidate, "0.2.1")
     assert run_git(git_repository, "diff", "--name-only") == MANIFEST.as_posix()
+
+
+def test_prepare_releases_from_beta_manifest(git_repository):
+    path = git_repository / MANIFEST
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["version"] = "0.3.0b1"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    previous = json.loads(path.read_text(encoding="utf-8"))
+    pages = [[{"tag_name": "v0.2.0", "draft": False, "prerelease": False}]]
+    assert prepare(git_repository, pages, "patch", "") == {"version": "0.2.1"}
+    candidate = json.loads(path.read_text(encoding="utf-8"))
+    verify_release_metadata(previous, candidate, "0.2.1")
 
 
 def test_prepare_rejects_existing_tag(git_repository):

@@ -50,6 +50,10 @@ def parse_release_version(value: str) -> tuple[tuple[int, int, int], bool]:
     return parse_version(value), False
 
 
+def is_beta(value: str) -> bool:
+    return BETA_PATTERN.fullmatch(value) is not None
+
+
 def select_prerelease(root: Path, version: str) -> str:
     tags = git(root, "tag", "--list", f"v{version}rc*").splitlines()
     numbers = []
@@ -61,7 +65,8 @@ def select_prerelease(root: Path, version: str) -> str:
 
 
 def release_baseline(current: str, pages: list) -> str:
-    versions = [parse_version(current)]
+    """Highest published stable version; a beta manifest is an unreleased test build."""
+    versions = [] if is_beta(current) else [parse_version(current)]
     for page in pages:
         for release in page:
             if release["draft"] or release["prerelease"]:
@@ -71,7 +76,7 @@ def release_baseline(current: str, pages: list) -> str:
                 versions.append(parse_version(tag))
             except ValueError:
                 continue
-    return ".".join(str(part) for part in max(versions))
+    return ".".join(str(part) for part in max(versions, default=(0, 0, 0)))
 
 
 def git(root: Path, *arguments: str) -> str:
@@ -103,7 +108,8 @@ def verify_release_metadata(previous: dict, candidate: dict, version: str) -> No
     if candidate.get("version") != version:
         raise ValueError("Release manifest version does not match the requested tag.")
     base_version, _ = parse_release_version(version)
-    if base_version <= parse_version(previous["version"]):
+    previous_version = previous["version"]
+    if not is_beta(previous_version) and base_version <= parse_version(previous_version):
         raise ValueError("Release commit does not increase the manifest version.")
     previous = previous.copy()
     previous["version"] = version
@@ -157,7 +163,7 @@ def check_readiness(root: Path, *, require_integration: bool = False) -> bool:
     for key, value in expected.items():
         if manifest.get(key) != value:
             raise ValueError(f"manifest.{key} must be {value!r}.")
-    if not BETA_PATTERN.fullmatch(manifest["version"]):
+    if not is_beta(manifest["version"]):
         parse_release_version(manifest["version"])
     if "@NateGr" not in manifest.get("codeowners", []):
         raise ValueError("manifest.codeowners must include @NateGr.")
