@@ -27,7 +27,7 @@ A Home Assistant custom integration that monitors entity availability across you
 
 ## Minimum HA Version
 
-**2026.3.0**
+**2026.9.0**
 
 ---
 
