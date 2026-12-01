@@ -44,9 +44,11 @@ Run **Actions → Release → Run workflow** on `main`. Inputs: `bump`
 `recover-version`.
 
 1. `prepare` (protected by the `release` environment) freezes `main`, picks the
-   next version (highest of `manifest.json` and published releases) and creates
-   a local commit changing only `manifest.json`, with a
-   `SmartHass-Release: X.Y.Z` trailer.
+   next version above the higher of the stable manifest version and published
+   stable releases, and creates a local commit changing only `manifest.json`,
+   with a `SmartHass-Release: X.Y.Z` trailer. A beta manifest is ignored; if
+   the manifest is beta and there are no published stable releases, the baseline
+   is `0.0.0`.
 2. The candidate is validated with the shared validate action.
 3. A short-lived GitHub App token atomically pushes the commit and annotated
    `vX.Y.Z` tag, aborting if `main` moved during validation.
@@ -73,10 +75,10 @@ To recover, pass the full version (for example `1.0.12rc1`) to
 To sample-test a branch before merging, set the branch manifest to a beta
 version such as `1.0.13b1` and publish a manual tag and GitHub pre-release.
 Readiness accepts beta versions so CI passes on the branch. A beta is an
-unreleased test build: the release workflow ignores it when choosing the next
-version (it uses the highest published stable release), so a beta manifest that
-reaches `main` does not block the next release. Prefer restoring the manifest
-before merging.
+unreleased test build: the release workflow can prepare stable releases or RCs
+and run dry runs from a beta manifest, but does not publish betas. The ignored
+beta version does not block the next release, which can have a lower version
+than the beta. Prefer restoring the manifest before merging.
 
 ### Dry runs
 
@@ -97,6 +99,14 @@ is unapplied, or metadata cannot be verified. That is a compatibility gap, not
 evidence the integration is broken; the pinned test jobs still run. Check the
 scheduled run logs and Dependabot PRs; GitHub notification settings determine
 how failures reach maintainers.
+
+## Stale Issues and Pull Requests
+
+The stale workflow runs weekly on Monday at 03:00 UTC. It marks issues and pull
+requests stale after 60 days of inactivity and closes them after another 14
+days without activity. The `pinned` and `security` labels exempt both issues
+and pull requests. This auto-close policy matches Chore Tracker; do not
+manually run it without authorization.
 
 ## GitHub Setup
 
