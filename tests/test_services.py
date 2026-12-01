@@ -395,3 +395,43 @@ async def test_set_suppression_uses_options_and_refreshes_all_entries(
     for coordinator in coordinators:
         coordinator.async_refresh_registry.assert_awaited_once()
         coordinator.async_refresh.assert_awaited_once()
+
+
+async def test_set_suppression_skips_coordinator_unloaded_during_refresh(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """Unloading an entry during a refresh does not disrupt remaining work."""
+    config_entry.add_to_hass(hass)
+    lr.async_get(hass).async_create("ignore_unavailable")
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=config_entry.entry_id, identifiers={("test", "device")}
+    )
+    second_entry = MockConfigEntry(domain=DOMAIN, data=ENTRY_DATA, entry_id="second")
+    second_entry.add_to_hass(hass)
+    first_coordinator = SHEntityStatusCoordinator(hass, config_entry)
+    second_coordinator = SHEntityStatusCoordinator(hass, second_entry)
+    hass.data[DOMAIN] = {
+        config_entry.entry_id: first_coordinator,
+        second_entry.entry_id: second_coordinator,
+    }
+
+    async def unload_second_entry() -> None:
+        hass.data[DOMAIN].pop(second_entry.entry_id)
+
+    first_coordinator.async_refresh_registry = AsyncMock()
+    first_coordinator.async_refresh = AsyncMock(side_effect=unload_second_entry)
+    second_coordinator.async_refresh_registry = AsyncMock()
+    second_coordinator.async_refresh = AsyncMock()
+    await async_setup_services(hass)
+
+    await hass.services.async_call(
+        DOMAIN,
+        "set_suppression",
+        {"config_entry_id": config_entry.entry_id, "device_id": device.id, "suppressed": True},
+        blocking=True,
+    )
+
+    first_coordinator.async_refresh_registry.assert_awaited_once()
+    first_coordinator.async_refresh.assert_awaited_once()
+    second_coordinator.async_refresh_registry.assert_not_awaited()
+    second_coordinator.async_refresh.assert_not_awaited()

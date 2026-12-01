@@ -20,14 +20,20 @@ async def async_setup_services(hass: HomeAssistant) -> None:
 
     async def _refresh_registry(call: ServiceCall) -> None:
         """Refresh the internal registry hierarchy."""
-        for coordinator in hass.data.get(DOMAIN, {}).values():
-            if isinstance(coordinator, SHEntityStatusCoordinator):
+        coordinators = tuple(hass.data.get(DOMAIN, {}).items())
+        for entry_id, coordinator in coordinators:
+            if hass.data.get(DOMAIN, {}).get(entry_id) is coordinator and isinstance(
+                coordinator, SHEntityStatusCoordinator
+            ):
                 await coordinator.async_refresh_registry()
 
     async def _poll_unavailable(call: ServiceCall) -> None:
         """Immediately poll for unavailable entities."""
-        for coordinator in hass.data.get(DOMAIN, {}).values():
-            if isinstance(coordinator, SHEntityStatusCoordinator):
+        coordinators = tuple(hass.data.get(DOMAIN, {}).items())
+        for entry_id, coordinator in coordinators:
+            if hass.data.get(DOMAIN, {}).get(entry_id) is coordinator and isinstance(
+                coordinator, SHEntityStatusCoordinator
+            ):
                 await coordinator.async_request_refresh()
 
     async def _reload(call: ServiceCall) -> None:
@@ -99,12 +105,18 @@ async def async_setup_services(hass: HomeAssistant) -> None:
                 assert entity_id is not None
                 entity_reg.async_update_entity(entity_id, labels=labels)
 
-        for item in hass.data.get(DOMAIN, {}).values():
-            if isinstance(item, SHEntityStatusCoordinator):
-                await item.async_refresh_registry()
-                await item.async_refresh()
-                if not item.last_update_success:
-                    raise HomeAssistantError("Label changed, but refreshing the status failed")
+        coordinators = tuple(hass.data.get(DOMAIN, {}).items())
+        for entry_id, item in coordinators:
+            if hass.data.get(DOMAIN, {}).get(entry_id) is not item or not isinstance(
+                item, SHEntityStatusCoordinator
+            ):
+                continue
+            await item.async_refresh_registry()
+            if hass.data.get(DOMAIN, {}).get(entry_id) is not item:
+                continue
+            await item.async_refresh()
+            if hass.data.get(DOMAIN, {}).get(entry_id) is item and not item.last_update_success:
+                raise HomeAssistantError("Label changed, but refreshing the status failed")
 
     hass.services.async_register(DOMAIN, "refresh_registry", _refresh_registry)
     hass.services.async_register(DOMAIN, "poll_unavailable", _poll_unavailable)

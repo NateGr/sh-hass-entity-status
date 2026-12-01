@@ -73,9 +73,10 @@ An entity is considered **orphaned** if it has no valid parent device — for ex
 ## Dashboard card
 
 The bundled card shows unavailable devices and orphan entities, with a
-collapsible suppressed section and a refresh button. Install and configure the
-integration, restart Home Assistant, and add **SmartHass Entity Status** from
-the card picker or add a Manual card:
+collapsible suppressed section and a refresh button. After installing and
+configuring the integration, restart Home Assistant. In a dashboard, select
+**Edit dashboard → Add card**, then choose **SmartHass Entity Status** from the
+card picker. Alternatively, add a Manual card with this configuration:
 
 ```yaml
 type: custom:sh-entity-status-card
