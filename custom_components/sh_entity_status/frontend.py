@@ -1,4 +1,4 @@
-"""Serve and load the bundled dashboard packaging proof of concept."""
+"""Serve and load the bundled dashboard card."""
 
 from hashlib import sha256
 from pathlib import Path
@@ -10,8 +10,8 @@ from homeassistant.helpers.singleton import singleton
 
 from .const import DOMAIN
 
-CARD_PATH = Path(__file__).parent / "www" / "sh-entity-status-poc.js"
-CARD_URL = f"/{DOMAIN}/sh-entity-status-poc.js"
+CARD_PATH = Path(__file__).parent / "www" / "sh-entity-status-card.js"
+CARD_URL = f"/{DOMAIN}/sh-entity-status-card.js"
 
 
 @singleton(f"{DOMAIN}_frontend")

@@ -84,6 +84,7 @@ class SHEntityStatusSensor(CoordinatorEntity[SHEntityStatusCoordinator], SensorE
         """Initialize the sensor."""
         super().__init__(coordinator)
         self._key = description["key"]
+        self._entry_id = entry.entry_id
         self._attr_name = description["name"]
         self._attr_icon = description["icon"]
         self._attr_unique_id = f"{entry.entry_id}_{DOMAIN}_{self._key}"
@@ -132,6 +133,7 @@ class SHEntityStatusSensor(CoordinatorEntity[SHEntityStatusCoordinator], SensorE
         # regardless of suppressed/unsuppressed context (state already conveys that).
         if self._key == "unsuppressed_list":
             return {
+                "config_entry_id": self._entry_id,
                 "devices": data.get("unsuppressed_unavailable_devices", []),
                 "entities": data.get("unsuppressed_orphaned_unavailable_entities", []),
                 "devices_count": len(data.get("unsuppressed_unavailable_devices", [])),
@@ -139,6 +141,7 @@ class SHEntityStatusSensor(CoordinatorEntity[SHEntityStatusCoordinator], SensorE
             }
         if self._key == "suppressed_list":
             return {
+                "config_entry_id": self._entry_id,
                 "devices": data.get("suppressed_unavailable_devices", []),
                 "entities": data.get("suppressed_orphaned_unavailable_entities", []),
                 "devices_count": len(data.get("suppressed_unavailable_devices", [])),

@@ -10,6 +10,33 @@ reload:
   name: Reload
   description: Reloads all SmartHass Entity Status config entries. Useful after changing configuration options.
 
+set_suppression:
+  name: Set Suppression
+  description: Adds or removes the configured ignore label on exactly one device or orphan entity. Requires an administrator.
+  fields:
+    config_entry_id:
+      name: Integration entry ID
+      description: The SmartHass Entity Status configuration entry.
+      required: true
+      selector:
+        text:
+    device_id:
+      name: Device ID
+      description: Device to update; omit when specifying an entity.
+      selector:
+        device:
+    entity_id:
+      name: Orphan entity ID
+      description: Entity without a valid parent device; omit when specifying a device.
+      selector:
+        entity:
+    suppressed:
+      name: Suppressed
+      description: Whether the configured ignore label should be present.
+      required: true
+      selector:
+        boolean:
+
 get_registry:
   name: Get Registry
   description: Returns the complete cached device and entity mapping for every loaded integration entry as response data, including available and suppressed items. Request a response when calling this action; no entity is created or updated.

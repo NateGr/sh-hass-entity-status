@@ -1,0 +1,126 @@
+const { test } = require("node:test");
+const assert = require("node:assert/strict");
+const { readFileSync } = require("node:fs");
+const { JSDOM } = require("jsdom");
+
+const source = readFileSync(
+  "custom_components/sh_entity_status/www/sh-entity-status-card.js",
+  "utf8",
+);
+const unsuppressedId = "sensor.sh_entity_status_unsuppressed_list";
+const suppressedId = "sensor.sh_entity_status_suppressed_list";
+const list = (devices = [], entities = [], entry = "entry-1") => ({
+  state: String(devices.length + entities.length),
+  attributes: { devices, entities, config_entry_id: entry },
+});
+const tick = () => new Promise((resolve) => setImmediate(resolve));
+
+function setup(callService = async () => {}) {
+  const dom = new JSDOM("<!doctype html><body></body>", {
+    url: "http://localhost/",
+    runScripts: "dangerously",
+  });
+  dom.window.eval(source);
+  const card = dom.window.document.createElement("sh-entity-status-card");
+  card.setConfig({});
+  const hass = {
+    user: { is_admin: true },
+    states: {
+      [unsuppressedId]: list(
+        [{ id: "device-1", name: "Plug", area_name: "Kitchen" }],
+        [{ entity_id: "input_boolean.helper", name: "Helper" }],
+      ),
+      [suppressedId]: list([{ id: "device-2", name: "Garage" }]),
+    },
+    callService,
+  };
+  card.hass = hass;
+  dom.window.document.body.append(card);
+  return { dom, card, hass, root: card.shadowRoot };
+}
+
+test("renders items, handles suppression actions, and preserves expansion", async () => {
+  const calls = [];
+  const { dom, card, hass, root } = setup(async (...args) => calls.push(args));
+  assert.match(root.textContent, /Plug/);
+  assert.match(root.textContent, /Kitchen/);
+  assert.match(root.textContent, /Helper/);
+  assert.doesNotMatch(root.textContent, /Garage/);
+  root.querySelector(".toggle").click();
+  assert.match(root.textContent, /Garage/);
+  root.querySelector('[aria-label="Suppress Helper"]').click();
+  await tick();
+  assert.equal(calls[0][0], "sh_entity_status");
+  assert.equal(calls[0][1], "set_suppression");
+  assert.equal(calls[0][2].config_entry_id, "entry-1");
+  assert.equal(calls[0][2].entity_id, "input_boolean.helper");
+  assert.equal(calls[0][2].suppressed, true);
+  root.querySelector('[aria-label="Unsuppress Garage"]').click();
+  await tick();
+  assert.equal(calls[1][2].device_id, "device-2");
+  assert.equal(calls[1][2].suppressed, false);
+  hass.states = { ...hass.states, [unsuppressedId]: list() };
+  card.hass = hass;
+  assert.match(root.textContent, /Nothing needs attention/);
+  assert.match(root.textContent, /Garage/);
+  assert.equal(root.querySelector(".toggle").getAttribute("aria-expanded"), "true");
+  dom.window.close();
+});
+
+test("missing and invalid sensors do not show a healthy empty state", () => {
+  const { dom, card, hass, root } = setup();
+  for (const bad of [
+    undefined,
+    { state: "unavailable", attributes: {} },
+    { state: "0", attributes: { devices: [], entities: [] } },
+    { state: "0", attributes: { devices: [{ id: "bad" }], entities: [], config_entry_id: "x" } },
+    list([], [], "another-entry"),
+  ]) {
+    hass.states = { ...hass.states, [unsuppressedId]: bad };
+    card.hass = hass;
+    assert.match(root.textContent, /Cannot load unavailable items/);
+    assert.doesNotMatch(root.textContent, /Nothing needs attention/);
+  }
+  dom.window.close();
+});
+
+test("reports failures, prevents duplicates, and opens entity details", async () => {
+  let reject;
+  let callCount = 0;
+  const { dom, card, root } = setup(() => {
+    callCount += 1;
+    return new Promise((_, fail) => { reject = fail; });
+  });
+  let details;
+  card.addEventListener("hass-more-info", (event) => { details = event.detail.entityId; });
+  root.querySelector('[aria-label="Open details for Helper"]').click();
+  assert.equal(details, "input_boolean.helper");
+  root.querySelector('[aria-label="Suppress Plug"]').click();
+  assert.equal(root.querySelector('[aria-label="Suppress Plug"]').disabled, true);
+  root.querySelector('[aria-label="Suppress Plug"]').click();
+  assert.equal(callCount, 1);
+  reject(new Error("Label missing"));
+  await tick();
+  assert.match(root.textContent, /Suppression failed: Label missing/);
+  assert.equal(root.querySelector('[aria-label="Suppress Plug"]').disabled, false);
+  dom.window.close();
+});
+
+test("refresh remains available on sensor errors and reports failures", async () => {
+  const { dom, card, hass, root } = setup(async () => { throw new Error("Offline"); });
+  hass.states = {};
+  card.hass = hass;
+  root.querySelector('[aria-label="Refresh registry"]').click();
+  await tick();
+  assert.match(root.textContent, /Refresh failed: Offline/);
+  assert.match(root.textContent, /Cannot load unavailable items/);
+  dom.window.close();
+});
+
+test("non-administrators cannot trigger label changes from the card", () => {
+  const { dom, card, hass, root } = setup();
+  hass.user = { is_admin: false };
+  card.hass = hass;
+  assert.equal(root.querySelector('[aria-label="Suppress Plug"]').disabled, true);
+  dom.window.close();
+});

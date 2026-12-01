@@ -39,6 +39,9 @@ runs:
     - name: Check formatting
       shell: bash
       run: python -m ruff format --check --exclude '*.md' .
+    - name: Test dashboard card
+      shell: bash
+      run: npm ci --no-audit --no-fund && npm test
     - name: Type check integration
       if: steps.readiness.outputs.integration-ready == 'true'
       shell: bash

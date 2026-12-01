@@ -12,3 +12,4 @@ venv/
 htmlcov/
 .coverage
 *.log
+node_modules/

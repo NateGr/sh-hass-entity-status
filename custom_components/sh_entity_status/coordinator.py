@@ -60,7 +60,6 @@ class SHEntityStatusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def __init__(self, hass: HomeAssistant, config_entry) -> None:
         """Initialize the coordinator."""
-        self.config_entry = config_entry
         options = {**config_entry.data, **config_entry.options}
 
         poll_interval = int(options.get(CONF_POLL_INTERVAL, DEFAULT_POLL_INTERVAL))
@@ -72,6 +71,7 @@ class SHEntityStatusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             _LOGGER,
             name=DOMAIN,
             update_interval=timedelta(seconds=poll_interval),
+            config_entry=config_entry,
         )
 
         # In-memory registry hierarchy
