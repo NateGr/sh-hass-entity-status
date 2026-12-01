@@ -47,7 +47,8 @@ Run **Actions → Release → Run workflow** on `main`. Inputs: `bump`
    next version above the higher of the stable manifest version and published
    stable releases, and creates a local commit changing only `manifest.json`,
    with a `SmartHass-Release: X.Y.Z` trailer. A beta manifest is ignored; if
-   there are no published stable releases, the baseline is `0.0.0`.
+   the manifest is beta and there are no published stable releases, the baseline
+   is `0.0.0`.
 2. The candidate is validated with the shared validate action.
 3. A short-lived GitHub App token atomically pushes the commit and annotated
    `vX.Y.Z` tag, aborting if `main` moved during validation.
