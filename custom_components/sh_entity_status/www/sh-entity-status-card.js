@@ -11,6 +11,21 @@ class SHEntityStatusCard extends HTMLElement {
     this._expanded = false;
     this._pending = new Set();
     this._error = "";
+    this._focusTarget = null;
+    this._handleFocusIn = () => {
+      if (this._focusTarget &&
+          this.shadowRoot.activeElement?.dataset.focus !== this._focusTarget) {
+        this._focusTarget = null;
+      }
+    };
+  }
+
+  connectedCallback() {
+    document.addEventListener("focusin", this._handleFocusIn);
+  }
+
+  disconnectedCallback() {
+    document.removeEventListener("focusin", this._handleFocusIn);
   }
 
   setConfig(config) {
@@ -157,6 +172,7 @@ class SHEntityStatusCard extends HTMLElement {
   _render() {
     if (!this._config) return;
     const focused = this.shadowRoot.activeElement?.dataset.focus;
+    if (focused) this._focusTarget = focused;
     this.shadowRoot.innerHTML = `
       <style>
         ha-card { padding: 16px; color: var(--primary-text-color); }
@@ -247,10 +263,24 @@ class SHEntityStatusCard extends HTMLElement {
       }
     }
     this.shadowRoot.append(card);
-    if (focused) {
+    if (this._focusTarget) {
       const replacement = [...this.shadowRoot.querySelectorAll("[data-focus]")]
-        .find((element) => element.dataset.focus === focused);
-      if (replacement && !replacement.disabled) replacement.focus();
+        .find((element) => element.dataset.focus === this._focusTarget);
+      if (replacement && !replacement.disabled) {
+        replacement.focus();
+        this._focusTarget = null;
+      } else if (!replacement && this._focusTarget.startsWith("action:")) {
+        const key = this._focusTarget.slice("action:".length);
+        if (!this._pending.has(key)) {
+          const fallback = this.shadowRoot.querySelector('[data-focus="toggle"]') ||
+            [...this.shadowRoot.querySelectorAll("[data-focus]")]
+              .find((element) => !element.disabled);
+          if (fallback && !fallback.disabled) {
+            fallback.focus();
+            this._focusTarget = null;
+          }
+        }
+      }
     }
   }
 }

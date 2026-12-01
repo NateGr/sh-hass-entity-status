@@ -106,6 +106,59 @@ test("reports failures, prevents duplicates, and opens entity details", async ()
   dom.window.close();
 });
 
+test("restores focus after a failed suppression request", async () => {
+  let reject;
+  const { dom, root } = setup(() => new Promise((_, fail) => { reject = fail; }));
+  const action = root.querySelector('[aria-label="Suppress Plug"]');
+  action.focus();
+  action.click();
+  assert.equal(root.querySelector('[aria-label="Suppress Plug"]').disabled, true);
+
+  reject(new Error("Offline"));
+  await tick();
+
+  assert.equal(root.activeElement.dataset.focus, "action:device:device-1");
+  dom.window.close();
+});
+
+test("does not restore focus after the user moves elsewhere", async () => {
+  let resolve;
+  const { dom, root } = setup(() => new Promise((done) => { resolve = done; }));
+  const outside = dom.window.document.createElement("button");
+  dom.window.document.body.append(outside);
+  root.querySelector('[aria-label="Suppress Plug"]').focus();
+  root.querySelector('[aria-label="Suppress Plug"]').click();
+  outside.focus();
+
+  resolve();
+  await tick();
+
+  assert.equal(dom.window.document.activeElement, outside);
+  dom.window.close();
+});
+
+test("focuses the suppressed toggle when suppression removes the row", async () => {
+  let resolve;
+  const { dom, card, hass, root } = setup(() => new Promise((done) => { resolve = done; }));
+  root.querySelector('[aria-label="Suppress Plug"]').focus();
+  root.querySelector('[aria-label="Suppress Plug"]').click();
+  hass.states = {
+    ...hass.states,
+    [unsuppressedId]: list([], [{ entity_id: "input_boolean.helper", name: "Helper" }]),
+    [suppressedId]: list([
+      { id: "device-2", name: "Garage" },
+      { id: "device-1", name: "Plug" },
+    ]),
+  };
+  card.hass = hass;
+
+  resolve();
+  await tick();
+
+  assert.equal(root.activeElement.dataset.focus, "toggle");
+  dom.window.close();
+});
+
 test("refresh remains available on sensor errors and reports failures", async () => {
   const { dom, card, hass, root } = setup(async () => { throw new Error("Offline"); });
   hass.states = {};
@@ -114,6 +167,21 @@ test("refresh remains available on sensor errors and reports failures", async ()
   await tick();
   assert.match(root.textContent, /Refresh failed: Offline/);
   assert.match(root.textContent, /Cannot load unavailable items/);
+  dom.window.close();
+});
+
+test("restores refresh focus after the request finishes", async () => {
+  let resolve;
+  const { dom, root } = setup(() => new Promise((done) => { resolve = done; }));
+  const refresh = root.querySelector('[aria-label="Refresh registry"]');
+  refresh.focus();
+  refresh.click();
+  assert.equal(root.querySelector('[aria-label="Refresh registry"]').disabled, true);
+
+  resolve();
+  await tick();
+
+  assert.equal(root.activeElement.dataset.focus, "refresh");
   dom.window.close();
 });
 
