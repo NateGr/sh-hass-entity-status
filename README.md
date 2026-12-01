@@ -70,6 +70,32 @@ An entity is considered **orphaned** if it has no valid parent device — for ex
 
 ---
 
+## Dashboard card packaging POC (test builds)
+
+A minimal card is bundled inside the integration; it is **not the finished
+unavailable-items card** and does not display availability or change suppression.
+It tests same-repository delivery without a second HACS installation or a
+JavaScript build step.
+
+After installing the test build and restarting Home Assistant, add a **Manual**
+card to a dashboard:
+
+```yaml
+type: custom:sh-entity-status-poc
+```
+
+The integration automatically loads the module through Home Assistant's frontend
+API. Do not add a dashboard resource manually. This applies to both storage/UI
+and YAML dashboards. Refresh an already-open browser after installing/upgrading.
+The card displays a content-derived test-build ID; changing the JavaScript and
+restarting HA changes its URL and build ID without requiring a browser cache clear.
+Existing tabs may keep the old custom element until the page is refreshed.
+
+The route/module are registered once per HA process and remain registered when
+entries are reloaded or removed; restart HA after removing the integration to
+fully remove the POC. See the [maintainer POC checklist](docs/maintainer.md#card-packaging-poc)
+for beta installation and lifecycle checks.
+
 ## Configuration
 
 After installation, go to **Settings → Devices & Services → Add Integration** and search for **SmartHass Entity Status**.

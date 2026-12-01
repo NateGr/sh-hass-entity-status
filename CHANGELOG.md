@@ -8,6 +8,8 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Added a bundled dashboard card packaging POC with automatic frontend loading
+  and content-versioned assets; it does not yet show availability or suppression.
 - Added a dedicated HACS validation workflow for push and pull request checks on `main`.
 - Added a repository security policy to support private vulnerability reporting.
 - Added `mypy` and `pytest-cov` to pinned test dependencies.
