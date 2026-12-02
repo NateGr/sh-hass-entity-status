@@ -82,6 +82,10 @@ card picker. Alternatively, add a Manual card with this configuration:
 type: custom:sh-entity-status-card
 ```
 
+The last registry refresh is shown as an automatically updating relative time;
+hover over it for the exact timestamp. Device details open with Home Assistant's
+Back button returning to the originating dashboard view.
+
 The card loads automatically in UI/storage and YAML dashboards; do not add a
 dashboard resource. After an integration upgrade, restart HA and refresh open
 browser tabs. The earlier packaging POC card (`custom:sh-entity-status-poc`)

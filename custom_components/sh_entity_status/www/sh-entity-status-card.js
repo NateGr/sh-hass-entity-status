@@ -121,8 +121,9 @@ class SHEntityStatusCard extends HTMLElement {
 
   _details(item, type) {
     if (type === "device") {
-      history.pushState(null, "", `/config/devices/device/${encodeURIComponent(item.id)}`);
-      window.dispatchEvent(new Event("location-changed"));
+      const from = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      history.pushState({ from }, "", `/config/devices/device/${encodeURIComponent(item.id)}`);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     } else {
       this.dispatchEvent(new CustomEvent("hass-more-info", {
         detail: { entityId: item.entity_id }, bubbles: true, composed: true,
@@ -209,11 +210,19 @@ class SHEntityStatusCard extends HTMLElement {
     const subtitle = this._node("span", "secondary");
     heading.append(subtitle);
     const timestamp = this._hass?.states[this._config.last_refresh]?.state;
-    heading.append(this._node("span", "secondary refresh-time",
-      timestamp && !["unknown", "unavailable"].includes(timestamp)
-        ? `Last registry refresh: ${timestamp}` : "Last registry refresh unavailable"));
+    const refreshDate = timestamp ? new Date(timestamp) : null;
+    const validTimestamp = refreshDate && !Number.isNaN(refreshDate.getTime());
+    const refreshTime = this._node("span", "secondary refresh-time",
+      validTimestamp ? "Last registry refresh: " : "Last registry refresh unavailable");
+    if (validTimestamp) {
+      const relativeTime = this._node("ha-relative-time");
+      relativeTime.datetime = refreshDate;
+      refreshTime.title = timestamp;
+      refreshTime.append(relativeTime);
+    }
+    heading.append(refreshTime);
     header.append(heading);
-    const refreshLabel = timestamp && !["unknown", "unavailable"].includes(timestamp)
+    const refreshLabel = validTimestamp
       ? `Refresh registry (last refreshed ${timestamp})` : "Refresh registry";
     const refresh = this._button(refreshLabel, "mdi:refresh",
       () => this._action("refresh", "refresh_registry", {}));

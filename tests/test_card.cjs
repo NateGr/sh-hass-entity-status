@@ -110,13 +110,65 @@ test("reports failures, prevents duplicates, and opens entity details", async ()
   dom.window.close();
 });
 
-test("displays the last registry refresh and navigates to device details", () => {
-  const { dom, root } = setup();
-  assert.match(root.textContent, /Last registry refresh: 2026-12-01T22:15:00\+00:00/);
+test("displays the last registry refresh using Home Assistant relative time", () => {
+  const { dom, card, hass, root } = setup();
+  const relativeTime = root.querySelector("ha-relative-time");
+  assert.equal(relativeTime.datetime.toISOString(), "2026-12-01T22:15:00.000Z");
+  assert.equal(root.querySelector(".refresh-time").title, hass.states[lastRefreshId].state);
+  assert.doesNotMatch(root.textContent, /2026-12-01T22:15:00/);
+
+  const updatedHass = { ...hass, locale: { language: "de" } };
+  card.hass = updatedHass;
+  assert.equal(root.querySelector("ha-relative-time"), relativeTime);
+
+  card.hass = {
+    ...hass,
+    states: { ...hass.states, [lastRefreshId]: { state: "2026-12-02T01:00:00Z", attributes: {} } },
+  };
+  assert.equal(root.querySelector("ha-relative-time").datetime.toISOString(), "2026-12-02T01:00:00.000Z");
+  dom.window.close();
+});
+
+test("missing and invalid refresh times show an unavailable message", () => {
+  const { dom, card, hass, root } = setup();
+  for (const state of [undefined, "unknown", "unavailable", "", "not-a-date"]) {
+    card.hass = {
+      ...hass,
+      states: { ...hass.states, [lastRefreshId]: state === undefined ? undefined : { state } },
+    };
+    assert.match(root.textContent, /Last registry refresh unavailable/);
+    assert.equal(root.querySelector("ha-relative-time"), null);
+    assert.equal(root.querySelector('[data-focus="refresh"]').disabled, false);
+  }
+  dom.window.close();
+});
+
+test("device navigation preserves the originating page for Home Assistant UI Back", async () => {
+  const { dom, card, hass, root } = setup();
+  const origin = "/dashboard-status/unavailable?filter=kitchen#devices";
+  dom.window.history.replaceState({ root: true }, "", origin);
+  let navigation;
+  dom.window.addEventListener("location-changed", (event) => { navigation = event.detail; });
   const deviceDetails = root.querySelector('[aria-label="Open details for Plug"]');
   assert.equal(deviceDetails.querySelector('[icon="mdi:arrow-top-right"]') !== null, true);
   deviceDetails.click();
   assert.equal(dom.window.location.pathname, "/config/devices/device/device-1");
+  assert.equal(dom.window.history.state.from, origin);
+  assert.equal(dom.window.history.state.root, undefined);
+  assert.equal(navigation.replace, false);
+
+  // Home Assistant's UI Back uses history.back() when state.from is present.
+  const returned = new Promise((resolve) => dom.window.addEventListener("popstate", resolve, { once: true }));
+  dom.window.history.back();
+  await returned;
+  assert.equal(`${dom.window.location.pathname}${dom.window.location.search}${dom.window.location.hash}`, origin);
+  assert.equal(dom.window.history.state.root, true);
+
+  hass.states = { ...hass.states, [unsuppressedId]: list([{ id: "device/with?special#characters", name: "Plug" }]) };
+  card.hass = hass;
+  root.querySelector('[aria-label="Open details for Plug"]').click();
+  assert.equal(dom.window.location.pathname, "/config/devices/device/device%2Fwith%3Fspecial%23characters");
+  assert.equal(dom.window.history.state.from, origin);
   dom.window.close();
 });
 
