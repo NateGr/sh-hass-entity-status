@@ -72,23 +72,23 @@ To recover, pass the full version (for example `1.0.12rc1`) to
 
 ### Beta test builds
 
-To sample-test a branch before merging, set the branch manifest to a beta
-version such as `1.0.13b1` and publish a manual tag and GitHub pre-release.
-Readiness accepts beta versions so CI passes on the branch. A beta is an
-unreleased test build: the release workflow can prepare stable releases or RCs
-and run dry runs from a beta manifest, but does not publish betas. The ignored
-beta version does not block the next release, which can have a lower version
-than the beta. Prefer restoring the manifest before merging.
+To publish a branch beta before merging, set the manifest to a beta version
+such as `1.1.1b1`, then run **Actions → Release** on that branch with
+`prerelease` enabled and `dry-run` disabled. The workflow validates the branch
+commit, requires a new `bN` manifest version, and publishes an annotated tag and
+GitHub prerelease pointing at that exact commit; it does not modify the branch.
+The branch-only publish path cannot create stable releases or RCs. Beta versions
+remain ignored when calculating the next stable release baseline.
 
 ### Dry runs
 
 `dry-run` validates without pushing or publishing. To test a change before
-merging, run the workflow on the feature branch with `dry-run` enabled
-(optionally with `prerelease`). It uses the same release script and validation
-action on a candidate based on the branch, but does not use the release
-environment or App credentials, push, or publish. Non-dry runs and recovery are
-restricted to `main`. Private repositories may run dry runs, but production
-releases require public visibility and HACS validation.
+merging, run the workflow on the feature branch with `dry-run` enabled. It uses
+the same release script and validation action on a candidate based on the
+branch, but does not use the release environment or App credentials, push, or
+publish. Non-dry branch runs are limited to beta prereleases; stable releases
+and recovery remain restricted to `main`. Private repositories may run dry
+runs, but production releases require public visibility and HACS validation.
 
 ### Bundled dashboard card
 
