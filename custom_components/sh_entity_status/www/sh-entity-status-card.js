@@ -12,6 +12,7 @@ class SHEntityStatusCard extends HTMLElement {
     this._pending = new Set();
     this._error = "";
     this._focusTarget = null;
+    this._deviceEntities = new Map();
     this._handleFocusIn = () => {
       if (this._focusTarget &&
           this.shadowRoot.activeElement?.dataset.focus !== this._focusTarget) {
@@ -45,12 +46,23 @@ class SHEntityStatusCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (!this._config) return;
+    if (this._entityRegistry !== hass.entities) {
+      this._entityRegistry = hass.entities;
+      this._deviceEntities = new Map();
+      for (const entity of Object.values(hass.entities || {})) {
+        if (!entity.device_id || entity.hidden || entity.entity_category) continue;
+        const existing = this._deviceEntities.get(entity.device_id);
+        this._deviceEntities.set(entity.device_id, existing === undefined ? entity.entity_id : null);
+      }
+    }
     const states = Object.keys(DEFAULTS).map((key) => hass.states[this._config[key]]);
     if (!this._lastStates || states.some((state, index) => state !== this._lastStates[index]) ||
         this._lastAdmin !== hass.user?.is_admin) {
       this._lastStates = states;
       this._lastAdmin = hass.user?.is_admin;
       this._render();
+    } else {
+      this._updateItemIcons();
     }
   }
 
@@ -74,6 +86,36 @@ class SHEntityStatusCard extends HTMLElement {
     icon.setAttribute("icon", name);
     icon.setAttribute("aria-hidden", "true");
     return icon;
+  }
+
+  _itemState(type, id) {
+    const entityId = type === "device" ? this._deviceEntities.get(id) : id;
+    return entityId && this._hass.states[entityId];
+  }
+
+  _itemIcon(type, id) {
+    const state = this._itemState(type, id);
+    const icon = state ? this._node("ha-state-icon") :
+      this._icon(type === "device" ? "mdi:devices" : "mdi:shape-outline");
+    if (state) icon.stateObj = state;
+    icon.classList.add("item-icon");
+    icon.dataset.type = type;
+    icon.dataset.id = id;
+    icon.setAttribute("aria-hidden", "true");
+    return icon;
+  }
+
+  _updateItemIcons() {
+    for (const icon of this.shadowRoot.querySelectorAll(".item-icon")) {
+      const state = this._itemState(icon.dataset.type, icon.dataset.id);
+      if (state && icon.localName === "ha-state-icon") {
+        if (icon.stateObj !== state) icon.stateObj = state;
+      } else if (!state && icon.localName === "ha-icon") {
+        continue;
+      } else {
+        icon.replaceWith(this._itemIcon(icon.dataset.type, icon.dataset.id));
+      }
+    }
   }
 
   _button(label, icon, onClick) {
@@ -140,7 +182,7 @@ class SHEntityStatusCard extends HTMLElement {
     details.type = "button";
     details.setAttribute("aria-label", `Open details for ${name}`);
     details.dataset.focus = `details:${key}`;
-    details.append(this._icon(type === "device" ? "mdi:devices" : "mdi:shape-outline"));
+    details.append(this._itemIcon(type, id));
     const text = this._node("span", "row-text");
     text.append(this._node("span", "name", name));
     text.append(this._node("span", "secondary",
@@ -189,7 +231,7 @@ class SHEntityStatusCard extends HTMLElement {
         button:disabled { opacity: .5; cursor: default; }
         .icon-button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
         .icon-button:hover:not(:disabled), .details:hover, .toggle:hover { background: var(--secondary-background-color); }
-        ha-icon { --mdc-icon-size: 24px; flex: none; color: var(--secondary-text-color); }
+        ha-icon, ha-state-icon { --mdc-icon-size: 24px; flex: none; color: var(--secondary-text-color); }
         .row { display: flex; align-items: center; gap: 4px; }
         .details { flex: 1; display: flex; align-items: center; gap: 16px; text-align: start; min-width: 0; padding: 8px; border-radius: var(--ha-card-border-radius, 12px); }
         .navigation { margin-inline-start: auto; }

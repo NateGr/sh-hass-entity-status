@@ -110,6 +110,72 @@ test("reports failures, prevents duplicates, and opens entity details", async ()
   dom.window.close();
 });
 
+test("uses Home Assistant entity icons and updates them without replacing the rows", () => {
+  const { dom, card, hass, root } = setup();
+  const helper = { entity_id: "input_boolean.helper", state: "unavailable", attributes: { icon: "mdi:lamp" } };
+  const garage = { entity_id: "switch.garage", state: "unavailable", attributes: {} };
+  hass.entities = {
+    "switch.plug": { entity_id: "switch.plug", device_id: "device-1" },
+    "sensor.plug_battery": { entity_id: "sensor.plug_battery", device_id: "device-1", entity_category: "diagnostic" },
+    "switch.garage": { entity_id: "switch.garage", device_id: "device-2" },
+  };
+  hass.states = {
+    ...hass.states,
+    "input_boolean.helper": helper,
+    "switch.plug": { entity_id: "switch.plug", state: "unavailable", attributes: {} },
+    "switch.garage": garage,
+  };
+  card.hass = hass;
+  const details = root.querySelector('[aria-label="Open details for Helper"]');
+  const helperIcon = details.querySelector(".item-icon");
+  assert.equal(helperIcon.localName, "ha-state-icon");
+  assert.equal(helperIcon.stateObj, helper);
+  assert.equal(helperIcon.getAttribute("aria-hidden"), "true");
+  assert.equal(root.querySelector('[aria-label="Open details for Plug"] .item-icon').stateObj, hass.states["switch.plug"]);
+  root.querySelector(".toggle").click();
+  assert.equal(root.querySelector('[aria-label="Open details for Garage"] .item-icon').stateObj, garage);
+
+  const currentDetails = root.querySelector('[aria-label="Open details for Helper"]');
+  const updatedHelper = { ...helper, attributes: { icon: "mdi:lightbulb" } };
+  card.hass = { ...hass, states: { ...hass.states, "input_boolean.helper": updatedHelper } };
+  assert.equal(root.querySelector('[aria-label="Open details for Helper"]'), currentDetails);
+  assert.equal(currentDetails.querySelector(".item-icon").stateObj, updatedHelper);
+
+  card.hass = {
+    ...hass,
+    entities: {
+      ...hass.entities,
+      "light.plug": { entity_id: "light.plug", device_id: "device-1" },
+    },
+    states: { ...hass.states, "input_boolean.helper": undefined },
+  };
+  assert.equal(root.querySelector('[aria-label="Open details for Plug"] .item-icon').getAttribute("icon"), "mdi:devices");
+  assert.equal(root.querySelector('[aria-label="Open details for Helper"] .item-icon').getAttribute("icon"), "mdi:shape-outline");
+
+  card.hass = hass;
+  assert.equal(root.querySelector('[aria-label="Open details for Helper"] .item-icon').stateObj, helper);
+  assert.equal(root.querySelector('[aria-label="Open details for Plug"] .item-icon').stateObj, hass.states["switch.plug"]);
+  dom.window.close();
+});
+
+test("device icon falls back when no single visible primary entity is available", () => {
+  const { dom, card, hass, root } = setup();
+  for (const entities of [
+    {},
+    { "switch.plug": { entity_id: "switch.plug", device_id: "device-1", hidden: true } },
+    { "sensor.plug": { entity_id: "sensor.plug", device_id: "device-1", entity_category: "diagnostic" } },
+    {
+      "switch.one": { entity_id: "switch.one", device_id: "device-1" },
+      "switch.two": { entity_id: "switch.two", device_id: "device-1" },
+    },
+    { "switch.missing": { entity_id: "switch.missing", device_id: "device-1" } },
+  ]) {
+    card.hass = { ...hass, entities };
+    assert.equal(root.querySelector('[aria-label="Open details for Plug"] .item-icon').getAttribute("icon"), "mdi:devices");
+  }
+  dom.window.close();
+});
+
 test("displays the last registry refresh using Home Assistant relative time", () => {
   const { dom, card, hass, root } = setup();
   const relativeTime = root.querySelector("ha-relative-time");
