@@ -8,10 +8,13 @@
     "@NateGr"
   ],
   "config_flow": true,
-  "dependencies": ["frontend", "http"],
+  "dependencies": [
+    "frontend",
+    "http"
+  ],
   "documentation": "https://github.com/NateGr/sh-hass-entity-status",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/NateGr/sh-hass-entity-status/issues",
   "requirements": [],
-  "version": "1.0.13"
+  "version": "1.1.0rc2"
 }
