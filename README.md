@@ -99,8 +99,8 @@ shown, but cannot be labelled. The card reports errors rather than treating
 unavailable list sensors as an empty list.
 
 Entity rows use Home Assistant's entity icons. Device rows use the owning
-integration's brand icon when all registered device entities identify the same
-integration; otherwise they use a generic device icon.
+integration's brand icon, resolved directly from the device's config entry;
+devices without an available config entry use a generic device icon.
 
 If you renamed the integration's sensors, specify their entity IDs:
 

@@ -12,7 +12,6 @@ class SHEntityStatusCard extends HTMLElement {
     this._pending = new Set();
     this._error = "";
     this._focusTarget = null;
-    this._deviceDomains = new Map();
     this._handleFocusIn = () => {
       if (this._focusTarget &&
           this.shadowRoot.activeElement?.dataset.focus !== this._focusTarget) {
@@ -46,19 +45,6 @@ class SHEntityStatusCard extends HTMLElement {
   set hass(hass) {
     this._hass = hass;
     if (!this._config) return;
-    if (this._entityRegistry !== hass.entities) {
-      this._entityRegistry = hass.entities;
-      this._deviceDomains = new Map();
-      for (const entity of Object.values(hass.entities || {})) {
-        if (!entity.device_id) continue;
-        const domain = typeof entity.platform === "string" ? entity.platform : null;
-        if (!this._deviceDomains.has(entity.device_id)) {
-          this._deviceDomains.set(entity.device_id, domain);
-        } else if (this._deviceDomains.get(entity.device_id) !== domain) {
-          this._deviceDomains.set(entity.device_id, null);
-        }
-      }
-    }
     const states = Object.keys(DEFAULTS).map((key) => hass.states[this._config[key]]);
     if (!this._lastStates || states.some((state, index) => state !== this._lastStates[index]) ||
         this._lastAdmin !== hass.user?.is_admin) {
@@ -98,13 +84,12 @@ class SHEntityStatusCard extends HTMLElement {
     return entityId && this._hass.states[entityId];
   }
 
-  _itemIcon(type, id) {
+  _itemIcon(type, id, integrationDomain) {
     let icon;
     if (type === "device") {
-      const domain = this._deviceDomains.get(id);
-      if (domain) {
+      if (integrationDomain) {
         icon = this._node("ha-domain-icon");
-        icon.domain = domain;
+        icon.domain = integrationDomain;
         icon.setAttribute("brand-fallback", "");
       } else {
         icon = this._icon("mdi:devices");
@@ -117,6 +102,7 @@ class SHEntityStatusCard extends HTMLElement {
     icon.classList.add("item-icon");
     icon.dataset.type = type;
     icon.dataset.id = id;
+    if (integrationDomain) icon.dataset.domain = integrationDomain;
     icon.setAttribute("aria-hidden", "true");
     return icon;
   }
@@ -124,7 +110,7 @@ class SHEntityStatusCard extends HTMLElement {
   _updateItemIcons() {
     for (const icon of this.shadowRoot.querySelectorAll(".item-icon")) {
       if (icon.dataset.type === "device") {
-        const domain = this._deviceDomains.get(icon.dataset.id);
+        const domain = icon.dataset.domain;
         if (domain && icon.localName === "ha-domain-icon") {
           if (icon.domain !== domain) icon.domain = domain;
         } else if (!domain && icon.localName === "ha-icon") {
@@ -209,7 +195,7 @@ class SHEntityStatusCard extends HTMLElement {
     details.type = "button";
     details.setAttribute("aria-label", `Open details for ${name}`);
     details.dataset.focus = `details:${key}`;
-    details.append(this._itemIcon(type, id));
+    details.append(this._itemIcon(type, id, item.integration_domain));
     const text = this._node("span", "row-text");
     text.append(this._node("span", "name", name));
     text.append(this._node("span", "secondary",

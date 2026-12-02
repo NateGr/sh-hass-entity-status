@@ -114,9 +114,16 @@ test("uses Home Assistant entity icons and updates them without replacing the ro
   const { dom, card, hass, root } = setup();
   const helper = { entity_id: "input_boolean.helper", state: "unavailable", attributes: { icon: "mdi:lamp" } };
   const garage = { entity_id: "switch.garage", state: "unavailable", attributes: {} };
+  hass.states[unsuppressedId] = list(
+    [{ id: "device-1", name: "Plug", area_name: "Kitchen", integration_domain: "esphome" }],
+    [{ entity_id: "input_boolean.helper", name: "Helper" }],
+  );
+  hass.states[suppressedId] = list([
+    { id: "device-2", name: "Garage", integration_domain: "hue" },
+  ]);
   hass.entities = {
     "switch.plug": { entity_id: "switch.plug", device_id: "device-1", platform: "shelly" },
-    "sensor.plug_battery": { entity_id: "sensor.plug_battery", device_id: "device-1", platform: "shelly", entity_category: "diagnostic" },
+    "sensor.plug_battery": { entity_id: "sensor.plug_battery", device_id: "device-1", platform: "bluetooth_proxy", entity_category: "diagnostic" },
     "switch.garage": { entity_id: "switch.garage", device_id: "device-2", platform: "hue" },
   };
   hass.states = {
@@ -133,7 +140,7 @@ test("uses Home Assistant entity icons and updates them without replacing the ro
   assert.equal(helperIcon.getAttribute("aria-hidden"), "true");
   const plugIcon = root.querySelector('[aria-label="Open details for Plug"] .item-icon');
   assert.equal(plugIcon.localName, "ha-domain-icon");
-  assert.equal(plugIcon.domain, "shelly");
+  assert.equal(plugIcon.domain, "esphome");
   assert.equal(plugIcon.hasAttribute("brand-fallback"), true);
   root.querySelector(".toggle").click();
   const garageIcon = root.querySelector('[aria-label="Open details for Garage"] .item-icon');
@@ -154,7 +161,7 @@ test("uses Home Assistant entity icons and updates them without replacing the ro
     },
     states: { ...hass.states, "input_boolean.helper": undefined },
   };
-  assert.equal(root.querySelector('[aria-label="Open details for Plug"] .item-icon').getAttribute("icon"), "mdi:devices");
+  assert.equal(root.querySelector('[aria-label="Open details for Plug"] .item-icon').domain, "esphome");
   assert.equal(root.querySelector('[aria-label="Open details for Helper"] .item-icon').getAttribute("icon"), "mdi:shape-outline");
 
   card.hass = hass;
@@ -162,10 +169,11 @@ test("uses Home Assistant entity icons and updates them without replacing the ro
   dom.window.close();
 });
 
-test("device icon falls back when its integration domain cannot be determined", () => {
+test("device icon falls back when its owning config entry is unavailable", () => {
   const { dom, card, hass, root } = setup();
   for (const entities of [
     {},
+    { "switch.plug": { entity_id: "switch.plug", device_id: "device-1", platform: "esphome" } },
     {
       "switch.one": { entity_id: "switch.one", device_id: "device-1", platform: "shelly" },
       "switch.two": { entity_id: "switch.two", device_id: "device-1", platform: "hue" },
@@ -177,14 +185,6 @@ test("device icon falls back when its integration domain cannot be determined", 
     assert.equal(icon.localName, "ha-icon");
     assert.equal(icon.getAttribute("icon"), "mdi:devices");
   }
-  card.hass = {
-    ...hass,
-    entities: {
-      "switch.one": { entity_id: "switch.one", device_id: "device-1", platform: "shelly" },
-      "sensor.two": { entity_id: "sensor.two", device_id: "device-1", platform: "shelly", entity_category: "diagnostic" },
-    },
-  };
-  assert.equal(root.querySelector('[aria-label="Open details for Plug"] .item-icon').localName, "ha-domain-icon");
   dom.window.close();
 });
 
