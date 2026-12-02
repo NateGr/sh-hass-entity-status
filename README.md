@@ -118,8 +118,6 @@ last_refresh: sensor.my_last_registry_refresh
 ```
 
 Each field is optional and defaults to the corresponding sensor ID listed below.
-The original [YAML dashboard](dashboard/unavailable_devices.yaml) remains
-available as an alternative; it uses Mushroom cards.
 
 ## Configuration
 
