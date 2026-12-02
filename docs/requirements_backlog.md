@@ -59,7 +59,6 @@
 
 ### Low Priority / Aspirational
 
-- **Custom Lovelace card** — dashboard card that visualizes suppressed vs unsuppressed unavailable items.
 - **Notification / persistent notification on change** — fire a HA notification when the unsuppressed count increases.
 - **History / trending** — track how long entities have been unavailable.
 - **MQTT / webhook push mode** — instead of polling, receive push events for state changes.

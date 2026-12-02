@@ -270,6 +270,7 @@ async def test_list_sensor_simplified_attributes(
     assert attrs["entities"] == [entity]
     assert attrs["devices_count"] == 1
     assert attrs["entities_count"] == 1
+    assert attrs["config_entry_id"] == config_entry.entry_id
     # Old keys must not exist
     assert "unsuppressed_unavailable_devices" not in attrs
     assert "unsuppressed_orphaned_unavailable_entities" not in attrs
@@ -284,5 +285,6 @@ async def test_list_sensor_simplified_attributes(
     assert attrs["entities"] == [entity]
     assert attrs["devices_count"] == 1
     assert attrs["entities_count"] == 1
+    assert attrs["config_entry_id"] == config_entry.entry_id
     assert "suppressed_unavailable_devices" not in attrs
     assert "suppressed_orphaned_unavailable_entities" not in attrs

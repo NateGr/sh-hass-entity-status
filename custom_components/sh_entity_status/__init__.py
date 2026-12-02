@@ -9,6 +9,7 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import DOMAIN, ENTITY_ID_PREFIX
 from .coordinator import SHEntityStatusCoordinator
+from .frontend import async_setup_frontend
 from .services import async_setup_services, async_unload_services
 
 PLATFORMS = [Platform.SENSOR, Platform.BUTTON]
@@ -49,6 +50,7 @@ def _migrate_entity_registry(hass: HomeAssistant, entry: ConfigEntry) -> None:
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     """Set up SmartHass Entity Status from a config entry."""
     hass.data.setdefault(DOMAIN, {})
+    await async_setup_frontend(hass)
     _migrate_entity_registry(hass, entry)
 
     coordinator = SHEntityStatusCoordinator(hass, entry)

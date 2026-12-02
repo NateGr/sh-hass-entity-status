@@ -90,6 +90,28 @@ environment or App credentials, push, or publish. Non-dry runs and recovery are
 restricted to `main`. Private repositories may run dry runs, but production
 releases require public visibility and HACS validation.
 
+### Bundled dashboard card
+
+The card bundles `www/sh-entity-status-card.js` inside the integration directory,
+which HACS already installs. The integration depends on `frontend` and `http`, serves
+the file through `async_register_static_paths`, and calls the supported
+`frontend.add_extra_js_url` API with a content-hashed query parameter. No
+Lovelace resource collection internals, separate plugin listing, npm build,
+or manual resource entry is needed. The module is loaded globally and registers
+the custom card; data and actions are used only when a card is present.
+
+Static routes and extra modules have process lifetime. Registration is
+single-flight across entries and is retained across entry reload/unload.
+Upgrades require an HA restart and a browser page refresh, not a cache clear.
+The dashboard action uses the configured label and requires admin access for
+user-initiated requests. Run `npm ci && npm test` for the card interaction tests.
+The browserless tests supplement, but do not replace, real HA dashboard checks.
+
+Both fixture environments pin the matching `home-assistant-frontend` package
+because integration setup now loads `frontend`. Keep that pin aligned with the
+frontend requirement in the respective Home Assistant package when updating
+the fixture stack.
+
 ## Home Assistant Compatibility Monitoring
 
 CI runs weekly and compares the newest stable Home Assistant on PyPI, the

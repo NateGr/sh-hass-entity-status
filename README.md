@@ -70,6 +70,43 @@ An entity is considered **orphaned** if it has no valid parent device — for ex
 
 ---
 
+## Dashboard card
+
+The bundled card shows unavailable devices and orphan entities, with a
+collapsible suppressed section and a refresh button. After installing and
+configuring the integration, restart Home Assistant. In a dashboard, select
+**Edit dashboard → Add card**, then choose **SmartHass Entity Status** from the
+card picker. Alternatively, add a Manual card with this configuration:
+
+```yaml
+type: custom:sh-entity-status-card
+```
+
+The card loads automatically in UI/storage and YAML dashboards; do not add a
+dashboard resource. After an integration upgrade, restart HA and refresh open
+browser tabs. The earlier packaging POC card (`custom:sh-entity-status-poc`)
+must be replaced with this card.
+
+Click an item to open device details or entity More Info. The bell button adds or
+removes the configured ignore label; only administrators can change labels. The
+label must already exist in **Settings → Labels**, with the label ID matching the
+integration's configured ignore label. Entities without a registry entry can be
+shown, but cannot be labelled. The card reports errors rather than treating
+unavailable list sensors as an empty list.
+
+If you renamed the integration's sensors, specify their entity IDs:
+
+```yaml
+type: custom:sh-entity-status-card
+unsuppressed: sensor.my_unsuppressed_list
+suppressed: sensor.my_suppressed_list
+last_refresh: sensor.my_last_registry_refresh
+```
+
+Each field is optional and defaults to the documented sensor ID. The original
+[YAML dashboard](dashboard/unavailable_devices.yaml) remains available as an
+alternative; it uses Mushroom cards.
+
 ## Configuration
 
 After installation, go to **Settings → Devices & Services → Add Integration** and search for **SmartHass Entity Status**.
@@ -110,6 +147,7 @@ All entity IDs are prefixed with `sh_entity_status_`. All entities appear togeth
 - `entities`: List of unavailable orphaned entities
 - `devices_count`: Number of unavailable devices
 - `entities_count`: Number of unavailable orphaned entities
+- `config_entry_id`: Integration entry used by the dashboard suppression action.
 
 ### Attributes on `unsuppressed_list`
 
@@ -147,8 +185,25 @@ Same structure with `devices` and `entities` keys (the sensor **state** — `sup
 | `sh_entity_status.poll_unavailable` | Immediately re-poll for unavailable entities                                                        |
 | `sh_entity_status.reload`           | Reload all SmartHass Entity Status config entries                                                   |
 | `sh_entity_status.get_registry`     | Return the complete mapped device/entity hierarchy as response data (no entity storage)            |
+| `sh_entity_status.set_suppression`  | Add or remove the configured ignore label on one device or orphan entity                          |
 
 Services are also visible and callable from **Developer Tools → Actions** in the HA UI.
+
+### Set suppression
+
+Use the list sensor's `config_entry_id` attribute and exactly one of `device_id`
+or `entity_id`. `suppressed` is a required boolean; the action preserves other
+labels and is safe to repeat. The configured label must exist. User-initiated
+calls require administrator access; automations with a system context are also
+supported. A device-linked entity cannot be targeted: suppress its device instead.
+
+```yaml
+action: sh_entity_status.set_suppression
+data:
+  config_entry_id: YOUR_CONFIG_ENTRY_ID
+  entity_id: input_boolean.example
+  suppressed: true
+```
 
 ### Export all mapped devices and entities
 

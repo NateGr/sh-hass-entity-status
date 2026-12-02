@@ -8,6 +8,10 @@ and this project aims to follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Added a bundled dashboard card with automatic frontend loading, refresh,
+  collapsible suppressed items, and suppression controls.
+- Added `set_suppression` to safely manage the configured ignore label on
+  devices and orphan entities.
 - Added a dedicated HACS validation workflow for push and pull request checks on `main`.
 - Added a repository security policy to support private vulnerability reporting.
 - Added `mypy` and `pytest-cov` to pinned test dependencies.
