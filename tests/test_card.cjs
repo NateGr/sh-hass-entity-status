@@ -187,10 +187,10 @@ test("refresh remains available on sensor errors and reports failures", async ()
 test("restores refresh focus after the request finishes", async () => {
   let resolve;
   const { dom, root } = setup(() => new Promise((done) => { resolve = done; }));
-  const refresh = root.querySelector('[aria-label="Refresh registry"]');
+  const refresh = root.querySelector('[data-focus="refresh"]');
   refresh.focus();
   refresh.click();
-  assert.equal(root.querySelector('[aria-label="Refresh registry"]').disabled, true);
+  assert.equal(root.querySelector('[data-focus="refresh"]').disabled, true);
 
   resolve();
   await tick();
