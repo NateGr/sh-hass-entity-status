@@ -9,6 +9,7 @@ const source = readFileSync(
 );
 const unsuppressedId = "sensor.sh_entity_status_unsuppressed_list";
 const suppressedId = "sensor.sh_entity_status_suppressed_list";
+const lastRefreshId = "sensor.sh_entity_status_last_registry_refresh";
 const list = (devices = [], entities = [], entry = "entry-1") => ({
   state: String(devices.length + entities.length),
   attributes: { devices, entities, config_entry_id: entry },
@@ -31,6 +32,7 @@ function setup(callService = async () => {}) {
         [{ entity_id: "input_boolean.helper", name: "Helper" }],
       ),
       [suppressedId]: list([{ id: "device-2", name: "Garage" }]),
+      [lastRefreshId]: { state: "2026-12-01T22:15:00+00:00", attributes: {} },
     },
     callService,
   };
@@ -93,7 +95,9 @@ test("reports failures, prevents duplicates, and opens entity details", async ()
   });
   let details;
   card.addEventListener("hass-more-info", (event) => { details = event.detail.entityId; });
-  root.querySelector('[aria-label="Open details for Helper"]').click();
+  const entityDetails = root.querySelector('[aria-label="Open details for Helper"]');
+  assert.equal(entityDetails.querySelector('[icon="mdi:arrow-top-right"]') !== null, true);
+  entityDetails.click();
   assert.equal(details, "input_boolean.helper");
   root.querySelector('[aria-label="Suppress Plug"]').click();
   assert.equal(root.querySelector('[aria-label="Suppress Plug"]').disabled, true);
@@ -103,6 +107,16 @@ test("reports failures, prevents duplicates, and opens entity details", async ()
   await tick();
   assert.match(root.textContent, /Suppression failed: Label missing/);
   assert.equal(root.querySelector('[aria-label="Suppress Plug"]').disabled, false);
+  dom.window.close();
+});
+
+test("displays the last registry refresh and navigates to device details", () => {
+  const { dom, root } = setup();
+  assert.match(root.textContent, /Last registry refresh: 2026-12-01T22:15:00\+00:00/);
+  const deviceDetails = root.querySelector('[aria-label="Open details for Plug"]');
+  assert.equal(deviceDetails.querySelector('[icon="mdi:arrow-top-right"]') !== null, true);
+  deviceDetails.click();
+  assert.equal(dom.window.location.pathname, "/config/devices/device/device-1");
   dom.window.close();
 });
 

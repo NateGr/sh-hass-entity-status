@@ -145,6 +145,9 @@ class SHEntityStatusCard extends HTMLElement {
     text.append(this._node("span", "secondary",
       item.area_name || (type === "device" ? "Device" : "Entity without a device")));
     details.append(text);
+    const navigation = this._icon("mdi:arrow-top-right");
+    navigation.classList.add("navigation");
+    details.append(navigation);
     details.addEventListener("click", () => this._details(item, type));
     row.append(details);
 
@@ -188,6 +191,7 @@ class SHEntityStatusCard extends HTMLElement {
         ha-icon { --mdc-icon-size: 24px; flex: none; color: var(--secondary-text-color); }
         .row { display: flex; align-items: center; gap: 4px; }
         .details { flex: 1; display: flex; align-items: center; gap: 16px; text-align: start; min-width: 0; padding: 8px; border-radius: var(--ha-card-border-radius, 12px); }
+        .navigation { margin-inline-start: auto; }
         .row-text { min-width: 0; }
         .name { display: block; overflow-wrap: anywhere; }
         .secondary { overflow-wrap: anywhere; }
@@ -204,8 +208,11 @@ class SHEntityStatusCard extends HTMLElement {
     heading.append(this._node("h2", "", "Unavailable items"));
     const subtitle = this._node("span", "secondary");
     heading.append(subtitle);
-    header.append(heading);
     const timestamp = this._hass?.states[this._config.last_refresh]?.state;
+    heading.append(this._node("span", "secondary refresh-time",
+      timestamp && !["unknown", "unavailable"].includes(timestamp)
+        ? `Last registry refresh: ${timestamp}` : "Last registry refresh unavailable"));
+    header.append(heading);
     const refreshLabel = timestamp && !["unknown", "unavailable"].includes(timestamp)
       ? `Refresh registry (last refreshed ${timestamp})` : "Refresh registry";
     const refresh = this._button(refreshLabel, "mdi:refresh",
