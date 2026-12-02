@@ -51,6 +51,8 @@ class SHEntityStatusCard extends HTMLElement {
       this._lastStates = states;
       this._lastAdmin = hass.user?.is_admin;
       this._render();
+    } else {
+      this._updateItemIcons();
     }
   }
 
@@ -74,6 +76,59 @@ class SHEntityStatusCard extends HTMLElement {
     icon.setAttribute("icon", name);
     icon.setAttribute("aria-hidden", "true");
     return icon;
+  }
+
+  _itemState(type, id) {
+    if (type === "device") return undefined;
+    const entityId = id;
+    return entityId && this._hass.states[entityId];
+  }
+
+  _itemIcon(type, id, integrationDomain) {
+    let icon;
+    if (type === "device") {
+      if (integrationDomain) {
+        icon = this._node("ha-domain-icon");
+        icon.domain = integrationDomain;
+        icon.setAttribute("brand-fallback", "");
+      } else {
+        icon = this._icon("mdi:devices");
+      }
+    } else {
+      const state = this._itemState(type, id);
+      icon = state ? this._node("ha-state-icon") : this._icon("mdi:shape-outline");
+      if (state) icon.stateObj = state;
+    }
+    icon.classList.add("item-icon");
+    icon.dataset.type = type;
+    icon.dataset.id = id;
+    if (integrationDomain) icon.dataset.domain = integrationDomain;
+    icon.setAttribute("aria-hidden", "true");
+    return icon;
+  }
+
+  _updateItemIcons() {
+    for (const icon of this.shadowRoot.querySelectorAll(".item-icon")) {
+      if (icon.dataset.type === "device") {
+        const domain = icon.dataset.domain;
+        if (domain && icon.localName === "ha-domain-icon") {
+          if (icon.domain !== domain) icon.domain = domain;
+        } else if (!domain && icon.localName === "ha-icon") {
+          continue;
+        } else {
+          icon.replaceWith(this._itemIcon("device", icon.dataset.id));
+        }
+        continue;
+      }
+      const state = this._itemState(icon.dataset.type, icon.dataset.id);
+      if (state && icon.localName === "ha-state-icon") {
+        if (icon.stateObj !== state) icon.stateObj = state;
+      } else if (!state && icon.localName === "ha-icon") {
+        continue;
+      } else {
+        icon.replaceWith(this._itemIcon(icon.dataset.type, icon.dataset.id));
+      }
+    }
   }
 
   _button(label, icon, onClick) {
@@ -121,8 +176,9 @@ class SHEntityStatusCard extends HTMLElement {
 
   _details(item, type) {
     if (type === "device") {
-      history.pushState(null, "", `/config/devices/device/${encodeURIComponent(item.id)}`);
-      window.dispatchEvent(new Event("location-changed"));
+      const from = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+      history.pushState({ from }, "", `/config/devices/device/${encodeURIComponent(item.id)}`);
+      window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
     } else {
       this.dispatchEvent(new CustomEvent("hass-more-info", {
         detail: { entityId: item.entity_id }, bubbles: true, composed: true,
@@ -139,12 +195,15 @@ class SHEntityStatusCard extends HTMLElement {
     details.type = "button";
     details.setAttribute("aria-label", `Open details for ${name}`);
     details.dataset.focus = `details:${key}`;
-    details.append(this._icon(type === "device" ? "mdi:devices" : "mdi:shape-outline"));
+    details.append(this._itemIcon(type, id, item.integration_domain));
     const text = this._node("span", "row-text");
     text.append(this._node("span", "name", name));
     text.append(this._node("span", "secondary",
       item.area_name || (type === "device" ? "Device" : "Entity without a device")));
     details.append(text);
+    const navigation = this._icon("mdi:arrow-top-right");
+    navigation.classList.add("navigation");
+    details.append(navigation);
     details.addEventListener("click", () => this._details(item, type));
     row.append(details);
 
@@ -185,9 +244,10 @@ class SHEntityStatusCard extends HTMLElement {
         button:disabled { opacity: .5; cursor: default; }
         .icon-button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; }
         .icon-button:hover:not(:disabled), .details:hover, .toggle:hover { background: var(--secondary-background-color); }
-        ha-icon { --mdc-icon-size: 24px; flex: none; color: var(--secondary-text-color); }
+        ha-icon, ha-state-icon { --mdc-icon-size: 24px; flex: none; color: var(--secondary-text-color); }
         .row { display: flex; align-items: center; gap: 4px; }
         .details { flex: 1; display: flex; align-items: center; gap: 16px; text-align: start; min-width: 0; padding: 8px; border-radius: var(--ha-card-border-radius, 12px); }
+        .navigation { margin-inline-start: auto; }
         .row-text { min-width: 0; }
         .name { display: block; overflow-wrap: anywhere; }
         .secondary { overflow-wrap: anywhere; }
@@ -204,9 +264,20 @@ class SHEntityStatusCard extends HTMLElement {
     heading.append(this._node("h2", "", "Unavailable items"));
     const subtitle = this._node("span", "secondary");
     heading.append(subtitle);
-    header.append(heading);
     const timestamp = this._hass?.states[this._config.last_refresh]?.state;
-    const refreshLabel = timestamp && !["unknown", "unavailable"].includes(timestamp)
+    const refreshDate = timestamp ? new Date(timestamp) : null;
+    const validTimestamp = refreshDate && !Number.isNaN(refreshDate.getTime());
+    const refreshTime = this._node("span", "secondary refresh-time",
+      validTimestamp ? "Last registry refresh: " : "Last registry refresh unavailable");
+    if (validTimestamp) {
+      const relativeTime = this._node("ha-relative-time");
+      relativeTime.datetime = refreshDate;
+      refreshTime.title = timestamp;
+      refreshTime.append(relativeTime);
+    }
+    heading.append(refreshTime);
+    header.append(heading);
+    const refreshLabel = validTimestamp
       ? `Refresh registry (last refreshed ${timestamp})` : "Refresh registry";
     const refresh = this._button(refreshLabel, "mdi:refresh",
       () => this._action("refresh", "refresh_registry", {}));

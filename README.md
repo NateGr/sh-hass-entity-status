@@ -49,11 +49,12 @@ A Home Assistant custom integration that monitors entity availability across you
 
 ## What It Does
 
-- Continuously polls all HA entities for `unavailable` state.
+- Periodically polls HA entity states for `unavailable` (not `unknown`).
 - Classifies unavailable items into **unsuppressed** (needs attention) and **suppressed** (deliberately ignored) categories.
 - Tracks unavailable **devices** and **orphaned entities** (entities with no parent device, such as Helpers) separately.
+- Counts a device once when one or more of its entities are unavailable.
 - Exposes sensors for automation, dashboards, and notifications based on the real health of your devices.
-- Provides a `display_name` attribute for devices and entities, formatted as `Name (Area)` if an area exists, otherwise just `Name`.
+- Provides a `display_name` for registered devices and entities, formatted as `Name (Area)` if an area exists, otherwise just `Name`.
 
 ### Suppression Model
 
@@ -64,9 +65,12 @@ Suppression is controlled by a configurable HA **label** (default: `ignore_unava
 | A **device**           | That device appears in the suppressed list |
 | An **orphaned entity** | That entity appears in the suppressed list |
 
+For a device-linked entity, the device's label determines suppression; a label
+on the entity itself does not suppress the device.
+
 ### Orphaned Entities
 
-An entity is considered **orphaned** if it has no valid parent device — for example a Helper (`input_boolean`, `input_text`, etc.) or an entity whose device has been removed from the registry. Orphaned entities are tracked separately from device-linked entities.
+An entity is considered **orphaned** if it has no valid parent device — for example a Helper (`input_boolean`, `input_text`, etc.) or an entity whose device has been removed from the registry. Unavailable state-only entities without a registry entry are also shown as orphans. Orphaned entities are tracked separately from device-linked entities.
 
 ---
 
@@ -82,6 +86,12 @@ card picker. Alternatively, add a Manual card with this configuration:
 type: custom:sh-entity-status-card
 ```
 
+The last registry refresh is shown as an automatically updating relative time;
+hover over it for the exact timestamp. Device details open with Home Assistant's
+Back button returning to the originating dashboard view. If the timestamp sensor
+is missing or its state cannot be parsed, the card shows that the refresh time
+is unavailable.
+
 The card loads automatically in UI/storage and YAML dashboards; do not add a
 dashboard resource. After an integration upgrade, restart HA and refresh open
 browser tabs. The earlier packaging POC card (`custom:sh-entity-status-poc`)
@@ -94,6 +104,10 @@ integration's configured ignore label. Entities without a registry entry can be
 shown, but cannot be labelled. The card reports errors rather than treating
 unavailable list sensors as an empty list.
 
+Entity rows use Home Assistant's entity icons. Device rows use the owning
+integration's brand icon, resolved directly from the device's config entry;
+devices without an available config entry use a generic device icon.
+
 If you renamed the integration's sensors, specify their entity IDs:
 
 ```yaml
@@ -103,9 +117,7 @@ suppressed: sensor.my_suppressed_list
 last_refresh: sensor.my_last_registry_refresh
 ```
 
-Each field is optional and defaults to the documented sensor ID. The original
-[YAML dashboard](dashboard/unavailable_devices.yaml) remains available as an
-alternative; it uses Mushroom cards.
+Each field is optional and defaults to the corresponding sensor ID listed below.
 
 ## Configuration
 
@@ -119,12 +131,15 @@ After installation, go to **Settings → Devices & Services → Add Integration*
 | Poll interval (seconds)    | `30`                      | How often to check for unavailable entities. Must be >= 5. |
 
 All options are editable post-setup via the **Configure** button on the integration card.
+Only one integration entry can be added through the config flow. Registry data
+is rebuilt at startup, at the refresh interval, and when entity, device, or label
+registry changes are observed; each rebuild also requests an availability poll.
 
 ---
 
 ## Entities
 
-All entity IDs are prefixed with `sh_entity_status_`. All entities appear together under a single **SmartHass Entity Status** device in Settings → Devices & Services.
+By default, entity IDs are prefixed with `sh_entity_status_`. All entities appear together under a single **SmartHass Entity Status** device in Settings → Devices & Services.
 
 ### Button
 
@@ -139,7 +154,7 @@ All entity IDs are prefixed with `sh_entity_status_`. All entities appear togeth
 
 **State:**
 
-- The total number of unavailable devices and orphaned entities (suppressed or unsuppressed).
+- The number of unavailable devices plus orphaned entities in that list's category.
 
 **Attributes:**
 
@@ -155,6 +170,8 @@ All entity IDs are prefixed with `sh_entity_status_`. All entities appear togeth
 devices:
   - id: abc123
     name: Philips Hue Bulb
+    display_name: Philips Hue Bulb (Living Room)
+    integration_domain: hue
     area_id: living_room
     area_name: Living Room
     labels: []
@@ -163,6 +180,7 @@ devices:
 entities:
   - entity_id: input_boolean.vacation_mode
     name: Vacation Mode
+    display_name: Vacation Mode
     device_id: null
     area_id: null
     area_name: ""
@@ -171,9 +189,21 @@ entities:
       ignore_unavailable: false
 ```
 
+Unavailable state-only entities have no registry metadata: their name falls back
+to the entity ID and they lack `display_name`.
+
 ### Attributes on `suppressed_list`
 
-Same structure with `devices` and `entities` keys (the sensor **state** — `suppressed` — distinguishes the context).
+Same structure with `devices` and `entities` keys, containing suppressed items.
+The sensor state is their count.
+
+### Diagnostic Sensors
+
+| Entity ID | Description |
+| --- | --- |
+| `sensor.sh_entity_status_last_registry_refresh` | Timestamp of the last registry rebuild |
+| `sensor.sh_entity_status_last_status_poll` | Timestamp of the last availability poll |
+| `sensor.sh_entity_status_heartbeat` | Reports `active`, with a coordinator heartbeat every 60 seconds |
 
 ---
 
@@ -275,6 +305,7 @@ The action response (the REST API's `service_response` object) has this shape:
           "id": "abc123",
           "name": "Kitchen Light",
           "display_name": "Kitchen Light (Kitchen)",
+          "integration_domain": "hue",
           "area_id": "kitchen",
           "area_name": "Kitchen",
           "labels": [],
@@ -316,6 +347,8 @@ The action response (the REST API's `service_response` object) has this shape:
   and orphaned entities. Empty mappings return empty arrays and zero counts.
 - Entity areas/labels are their own registry assignments, not inherited device
   values. `label_map` contains every known label ID with an explicit boolean.
+- `integration_domain` identifies the device's owning integration, or is `null`
+  when its config entry is unavailable.
 - Orphans with a missing parent retain the original `device_id`; they are still
   returned in `orphan_entities`.
 
@@ -342,13 +375,13 @@ entry (or deduplicate by device `id` / `entity_id`) when combining their lists.
 
 1. Open the device in HA.
 2. Go to **Settings** and add the label `ignore_unavailable` (or your custom label name).
-3. The device will move from the unsuppressed list to the suppressed list on the next poll.
+3. The device moves to the suppressed list after the registry update and poll.
 
 ### Suppress an orphaned entity
 
 1. Open the entity in HA.
 2. Go to **Settings** and add the label `ignore_unavailable`.
-3. The entity will move from the unsuppressed list to the suppressed list on the next poll.
+3. The entity moves to the suppressed list after the registry update and poll.
 
 ---
 
@@ -389,7 +422,6 @@ Orphaned entities:
 - Multiple ignore labels with ANY / ALL logic
 - Dynamic label picker in the config flow UI
 - Filter monitoring scope by area, device class, or entity type
-- Custom Lovelace card for dashboard display
 
 ---
 

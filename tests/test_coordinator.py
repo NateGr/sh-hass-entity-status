@@ -6,6 +6,7 @@ from unittest.mock import MagicMock
 
 from custom_components.sh_entity_status.coordinator import (
     SHEntityStatusCoordinator,
+    _device_integration_domain,
     _format_duration,
 )
 
@@ -35,6 +36,24 @@ def _make_coordinator(
     coord._last_downtime_duration = None
     coord._last_registry_refresh = None
     return coord
+
+
+def test_device_integration_domain_uses_config_entry() -> None:
+    """Resolve the owning integration from the device registry's config entry."""
+    hass = MagicMock()
+    hass.config_entries.async_get_entry.return_value.domain = "esphome"
+    device = MagicMock(config_entry_id="entry-esphome")
+
+    assert _device_integration_domain(hass, device) == "esphome"
+    hass.config_entries.async_get_entry.assert_called_once_with("entry-esphome")
+
+
+def test_device_integration_domain_handles_missing_config_entry() -> None:
+    """Return no domain when a device's config entry is no longer available."""
+    hass = MagicMock()
+    hass.config_entries.async_get_entry.return_value = None
+
+    assert _device_integration_domain(hass, MagicMock(config_entry_id="missing")) is None
 
 
 def test_registry_snapshot_empty() -> None:

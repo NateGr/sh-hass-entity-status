@@ -8,10 +8,10 @@ on:
         options: [patch, minor, major]
         default: patch
       version:
-        description: Optional stable version or prerelease target (X.Y.Z)
+        description: Stable or RC target on main; branch betas use the manifest version
         type: string
       prerelease:
-        description: Publish a test prerelease without changing main
+        description: Publish a prerelease; branch publishing is limited to manifest beta versions
         type: boolean
         default: false
       dry-run:
@@ -38,12 +38,14 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           PRIVATE_REPOSITORY: ${{ github.event.repository.private }}
           DRY_RUN: ${{ inputs.dry-run }}
+          PRERELEASE: ${{ inputs.prerelease }}
           VERSION: ${{ inputs.version }}
           RECOVER_VERSION: ${{ inputs.recover-version }}
         run: |
           [[ "$REPOSITORY" == "NateGr/sh-hass-entity-status" ]] || { echo "Release is restricted to the upstream repository."; exit 1; }
           if [[ "$RELEASE_REF" != "refs/heads/main" ]]; then
-            [[ "$RELEASE_REF" == refs/heads/* && "$DRY_RUN" == "true" ]] || { echo "Non-main branches only support dry runs."; exit 1; }
+            [[ "$RELEASE_REF" == refs/heads/* ]] || { echo "Releases must run from a branch."; exit 1; }
+            [[ "$DRY_RUN" == "true" || "$PRERELEASE" == "true" ]] || { echo "Non-main branches only support dry runs or beta prereleases."; exit 1; }
             [[ -z "$RECOVER_VERSION" ]] || { echo "Recovery must run from main."; exit 1; }
           fi
           if [[ "$PRIVATE_REPOSITORY" == "true" && "$DRY_RUN" != "true" ]]; then
@@ -117,6 +119,85 @@ jobs:
             echo "Prerelease: $PRERELEASE"
             echo "No commit, tag, or release was published."
           } >> "$GITHUB_STEP_SUMMARY"
+  branch-beta-release:
+    name: Publish branch beta prerelease
+    needs: check-context
+    if: ${{ github.ref != 'refs/heads/main' && inputs.prerelease && !inputs.dry-run }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: release
+    permissions:
+      contents: write
+    steps:
+      - name: Check out branch commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up release Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14.2"
+      - name: Validate beta manifest
+        id: version
+        run: |
+          python scripts/release.py check --require-integration
+          python - <<'PY' >> "$GITHUB_OUTPUT"
+          import json
+          from pathlib import Path
+
+          from scripts.release import is_beta
+
+          version = json.loads(Path("custom_components/sh_entity_status/manifest.json").read_text())["version"]
+          if not is_beta(version):
+              raise SystemExit("Branch prereleases require a valid bN version in manifest.json.")
+          print(f"version={version}")
+          PY
+      - name: Validate exact release candidate
+        uses: ./.github/actions/validate
+        with:
+          require-integration: "true"
+      - name: Confirm branch and tag are unchanged
+        env:
+          RELEASE_REF: ${{ github.ref }}
+          VERSION: ${{ steps.version.outputs.version }}
+          CANDIDATE: ${{ github.sha }}
+        run: |
+          git fetch origin "$RELEASE_REF:refs/remotes/origin/release-candidate" --tags
+          [[ "$(git rev-parse refs/remotes/origin/release-candidate)" == "$CANDIDATE" ]] || { echo "Branch advanced during validation; rerun Release."; exit 1; }
+          if git show-ref --verify --quiet "refs/tags/v$VERSION" || git ls-remote --exit-code --tags origin "refs/tags/v$VERSION" >/dev/null 2>&1; then
+            echo "Tag v$VERSION already exists."
+            exit 1
+          fi
+      - name: Create narrowly scoped App token
+        id: app
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+          repositories: sh-hass-entity-status
+          permission-contents: write
+      - name: Tag validated branch commit
+        env:
+          APP_TOKEN: ${{ steps.app.outputs.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          CANDIDATE: ${{ github.sha }}
+        run: |
+          git tag -a "v$VERSION" "$CANDIDATE" -m "Release v$VERSION"
+          authorization=$(printf 'x-access-token:%s' "$APP_TOKEN" | base64 -w0)
+          echo "::add-mask::$authorization"
+          git -c credential.helper= -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $authorization" push origin "refs/tags/v$VERSION"
+      - name: Publish GitHub prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.version.outputs.version }}
+          CANDIDATE: ${{ github.sha }}
+        run: |
+          gh release create "v$VERSION" --verify-tag --target "$CANDIDATE" --title "v$VERSION" --generate-notes --prerelease --latest=false
+          echo "Published prerelease v$VERSION from $CANDIDATE." >> "$GITHUB_STEP_SUMMARY"
   prepare:
     name: Validate and tag
     needs: check-context

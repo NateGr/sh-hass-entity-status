@@ -41,6 +41,12 @@ _LOGGER = logging.getLogger(__name__)
 _HEARTBEAT_INTERVAL = timedelta(seconds=60)
 
 
+def _device_integration_domain(hass: HomeAssistant, device_entry: Any) -> str | None:
+    """Return the domain of a device's owning config entry."""
+    config_entry = hass.config_entries.async_get_entry(device_entry.config_entry_id)
+    return config_entry.domain if config_entry else None
+
+
 def _format_duration(td: timedelta) -> str:
     """Format a timedelta as a human-readable string, e.g. '2h 15m' or '45s'."""
     total_seconds = int(td.total_seconds())
@@ -221,7 +227,6 @@ class SHEntityStatusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if dev is None:
                     orphan_entities.append(entity_dict)
                     continue
-
                 dev_labels = list(dev.labels or [])
                 dev_label_set = set(dev_labels)
                 # Include every known label with explicit true/false assignment state.
@@ -242,6 +247,7 @@ class SHEntityStatusCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     "id": device_id,
                     "name": device_base_name,
                     "display_name": device_display_name,
+                    "integration_domain": _device_integration_domain(self.hass, dev),
                     "area_id": dev_area_id,
                     "area_name": dev_area_name,
                     "labels": dev_labels,
