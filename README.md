@@ -98,9 +98,9 @@ integration's configured ignore label. Entities without a registry entry can be
 shown, but cannot be labelled. The card reports errors rather than treating
 unavailable list sensors as an empty list.
 
-Entity rows use Home Assistant's entity icons. Since devices do not have their
-own icon, a device row uses its single visible primary entity's icon when
-available; otherwise it uses a generic device icon.
+Entity rows use Home Assistant's entity icons. Device rows use the owning
+integration's brand icon when all registered device entities identify the same
+integration; otherwise they use a generic device icon.
 
 If you renamed the integration's sensors, specify their entity IDs:
 
