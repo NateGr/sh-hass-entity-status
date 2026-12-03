@@ -15,6 +15,8 @@ from scripts.release import (
     prepare,
     recover,
     release_baseline,
+    release_state,
+    remote_tag_state,
     select_version,
     verify_release_metadata,
 )
@@ -513,3 +515,158 @@ def test_atomic_push_does_not_push_main_when_tag_conflicts(git_repository, remot
         atomic_push(git_repository)
     assert run_git(remote_repository, "rev-parse", "refs/heads/main") == remote_main
     assert run_git(remote_repository, "rev-parse", "refs/tags/v0.2.1^{commit}") == remote_main
+
+
+BETA = "0.2.1b1"
+
+
+def create_beta_release(root, version=BETA, annotated=True):
+    base = run_git(root, "rev-parse", "HEAD")
+    prepare(root, [], "patch", "", beta=True)
+    run_git(root, "add", MANIFEST.as_posix())
+    run_git(root, "commit", "-m", f"Release v{version}\n\nSmartHass-Release: {version}")
+    candidate = run_git(root, "rev-parse", "HEAD")
+    tag = ["-a", "-m", f"Release v{version}"] if annotated else []
+    run_git(root, "tag", *tag, f"v{version}", candidate)
+    return base, candidate
+
+
+def test_beta_version_is_next_stable_with_incrementing_number(git_repository):
+    assert parse_release_version(BETA) == ((0, 2, 1), True)
+    previous = json.loads((git_repository / MANIFEST).read_text(encoding="utf-8"))
+    assert prepare(git_repository, [], "patch", "", beta=True) == {"version": BETA}
+    verify_release_metadata(
+        previous, json.loads((git_repository / MANIFEST).read_text(encoding="utf-8")), BETA
+    )
+    run_git(git_repository, "checkout", "--", MANIFEST.as_posix())
+    run_git(git_repository, "tag", f"v{BETA}")
+    run_git(git_repository, "tag", "v0.2.1b7")
+    assert prepare(git_repository, [], "minor", "", beta=True) == {"version": "0.3.0b1"}
+    run_git(git_repository, "checkout", "--", MANIFEST.as_posix())
+    assert prepare(git_repository, [], "patch", "", beta=True) == {"version": "0.2.1b8"}
+
+
+@pytest.mark.parametrize(
+    ("current", "tags", "expected"),
+    [
+        ("0.2.1b1", (), "0.2.1b2"),
+        ("0.2.1b7", ("v0.2.1b2",), "0.2.1b8"),
+        ("0.2.1b2", ("v0.2.1b7",), "0.2.1b8"),
+        ("0.3.0b7", (), "0.2.1b1"),
+    ],
+)
+def test_beta_allocation_includes_matching_manifest_version(
+    git_repository, current, tags, expected
+):
+    path = git_repository / MANIFEST
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["version"] = current
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    run_git(git_repository, "add", MANIFEST.as_posix())
+    run_git(git_repository, "commit", "-m", "Set existing beta version")
+    for tag in tags:
+        run_git(git_repository, "tag", tag)
+    pages = [[{"tag_name": "v0.2.0", "draft": False, "prerelease": False}]]
+
+    assert prepare(git_repository, pages, "patch", "", beta=True) == {"version": expected}
+    candidate = json.loads(path.read_text(encoding="utf-8"))
+    verify_release_metadata(manifest, candidate, expected)
+    assert run_git(git_repository, "diff", "--name-only") == MANIFEST.as_posix()
+    run_git(git_repository, "add", MANIFEST.as_posix())
+    run_git(git_repository, "commit", "-m", "Create beta release")
+
+
+def test_beta_and_release_candidate_are_exclusive(git_repository):
+    with pytest.raises(ValueError, match="not both"):
+        prepare(git_repository, [], "patch", "", prerelease=True, beta=True)
+
+
+def test_beta_recovery_requires_tag_on_current_branch_commit(git_repository):
+    base, candidate = create_beta_release(git_repository)
+    assert recover(git_repository, BETA, base) == {"version": BETA, "candidate": candidate}
+    with pytest.raises(ValueError, match="current branch commit"):
+        recover(git_repository, BETA, candidate)
+    with pytest.raises(ValueError, match="requires the branch commit"):
+        recover(git_repository, BETA)
+    with pytest.raises(ValueError, match="requires the branch commit"):
+        recover(git_repository, "0.2.1rc1", base)
+
+
+def test_beta_recovery_rejects_lightweight_tag(git_repository):
+    base, _ = create_beta_release(git_repository, annotated=False)
+    with pytest.raises(ValueError, match="annotated"):
+        recover(git_repository, BETA, base)
+
+
+def test_remote_tag_state(git_repository, remote_repository):
+    base, candidate = create_beta_release(git_repository)
+    assert remote_tag_state(git_repository, BETA, candidate) == "missing"
+    run_git(git_repository, "push", "origin", f"refs/tags/v{BETA}")
+    assert remote_tag_state(git_repository, BETA, candidate) == "match"
+    with pytest.raises(ValueError, match="different commit"):
+        remote_tag_state(git_repository, BETA, base)
+
+
+def test_remote_tag_state_rejects_lightweight_and_misplaced_tags(git_repository, remote_repository):
+    base, candidate = create_beta_release(git_repository, annotated=False)
+    run_git(git_repository, "push", "origin", f"refs/tags/v{BETA}")
+    with pytest.raises(ValueError, match="lightweight"):
+        remote_tag_state(git_repository, BETA, candidate)
+    run_git(remote_repository, "update-ref", "-d", f"refs/tags/v{BETA}")
+    run_git(git_repository, "tag", "-a", "-f", f"v{BETA}", base, "-m", "elsewhere")
+    run_git(git_repository, "push", "origin", f"refs/tags/v{BETA}")
+    with pytest.raises(ValueError, match="different commit"):
+        remote_tag_state(git_repository, BETA, candidate)
+
+
+def test_remote_tag_state_reports_lookup_failure(git_repository, tmp_path):
+    with pytest.raises(subprocess.CalledProcessError):
+        remote_tag_state(git_repository, BETA, "0" * 40, remote=str(tmp_path / "missing.git"))
+
+
+@pytest.mark.parametrize(
+    ("releases", "expected"),
+    [
+        ([], "missing"),
+        ([{"tag_name": "v0.2.0", "draft": False, "prerelease": False}], "missing"),
+        ([{"tag_name": f"v{BETA}", "draft": False, "prerelease": True}], "published"),
+    ],
+)
+def test_release_state(releases, expected):
+    assert release_state([releases], BETA) == expected
+
+
+@pytest.mark.parametrize(
+    "releases",
+    [
+        [{"tag_name": f"v{BETA}", "draft": True, "prerelease": True}],
+        [{"tag_name": f"v{BETA}", "draft": False, "prerelease": False}],
+        [{"tag_name": f"v{BETA}", "draft": False, "prerelease": True}] * 2,
+    ],
+)
+def test_release_state_rejects_conflicts(releases):
+    with pytest.raises(ValueError, match="conflicts"):
+        release_state([releases], BETA)
+
+
+def beta_job():
+    workflow = (Path(__file__).parents[1] / ".github/workflows/release.yml").read_text(
+        encoding="utf-8"
+    )
+    return workflow.split("  branch-beta-release:\n")[1].split("\n  prepare:\n")[0]
+
+
+def test_beta_job_sets_author_and_committer_before_commit_and_tag():
+    job = beta_job()
+    for name in ("AUTHOR", "COMMITTER"):
+        assert f"GIT_{name}_NAME: smarthass-release[bot]" in job
+        assert f"GIT_{name}_EMAIL: smarthass-release[bot]@users.noreply.github.com" in job
+    assert job.index("git config user.name") < job.index("commit.gpgsign=false commit")
+    assert job.index("git config user.name") < job.index("git tag -a")
+
+
+def test_beta_job_pushes_only_the_tag_without_force():
+    job = beta_job()
+    assert "--atomic" not in job and "--force" not in job and "HEAD:refs/heads" not in job
+    assert job.count("push origin") == 1
+    assert 'push origin "refs/tags/v$VERSION"' in job
