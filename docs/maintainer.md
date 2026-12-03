@@ -101,8 +101,8 @@ the next `bN` instead. Never move or delete a pushed beta tag to force a retry.
 `dry-run` validates without pushing or publishing. To test a change before
 merging, run the workflow on the feature branch with `dry-run` enabled. It uses
 the same release script and validation action on a candidate based on the
-branch, but does not use the release environment or App credentials, push, or
-publish. Non-dry branch runs are always beta prereleases; stable releases, RCs
+branch, but does not use either release environment or App credentials, push,
+or publish. Non-dry branch runs are always beta prereleases; stable releases, RCs
 and non-beta recovery remain restricted to `main`. Private repositories may run dry
 runs, but production releases require public visibility and HACS validation.
 
@@ -155,16 +155,20 @@ App token.
 1. Install the release App only on `NateGr/sh-hass-entity-status` with
    **Contents: read and write** and required metadata access. Avoid
    administration or workflow permissions.
-2. Limit the `release` environment's deployment branches to `main` plus the
-   specific beta branches you approve (for example `beta/*`, kept to branches
-   only maintainers can push; never `*`). Require a reviewer for the
-   environment, and enable "prevent self-review" if others can approve, so a
-   branch run cannot reach the App credentials without approval. Store the
-   credentials only as environment secrets, never as repository secrets, and
-   remove broad branch patterns when no beta is in flight.
-3. Store the App client ID as environment variable `RELEASE_APP_CLIENT_ID` and
-   the private key as environment secret `RELEASE_APP_PRIVATE_KEY`. Never
-   commit or share the key.
+2. Limit the `release` environment's deployment branches to `main`. Create a
+   separate `beta-release` environment with **No restriction** on deployment
+   branches and tags so any branch name can publish a beta. Configure it before
+   running the workflow: GitHub can otherwise create a missing environment
+   without protection rules or secrets. Require reviewers for both environments
+   and enable "prevent self-review" if others can approve. Before approving a
+   beta, review the selected branch's workflow and all scripts and actions it
+   invokes, and limit who can push branches.
+3. Configure both environments with the App client ID as environment variable
+   `RELEASE_APP_CLIENT_ID` and the private key as environment secret
+   `RELEASE_APP_PRIVATE_KEY`. Never commit or share the key or store it as a
+   repository secret. The separate beta environment does not limit the App or
+   workflow token to beta releases: they have repository write access. Only
+   approve trusted branch code.
 4. Require the `Validate` CI check and pull requests for `main`; let the App
    bypass that ruleset so it can push validated release commits.
 5. Protect `main` from deletion and force pushes without an App bypass, and
@@ -173,5 +177,6 @@ App token.
 
 Actions are pinned to commits, but their wrappers may run mutable upstream
 container images. A dry run does not exercise App token creation, the push or
-publication; after a controlled release, verify the release/tag SHA and
-installation in HACS.
+publication. After configuring the environments, perform a controlled beta
+publication and recovery on the same trusted branch commit; verify the
+release/tag SHA and installation in HACS.
