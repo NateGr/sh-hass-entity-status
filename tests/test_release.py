@@ -555,7 +555,9 @@ def test_beta_version_is_next_stable_with_incrementing_number(git_repository):
         ("0.3.0b7", (), "0.2.1b1"),
     ],
 )
-def test_beta_allocation_includes_matching_manifest_version(git_repository, current, tags, expected):
+def test_beta_allocation_includes_matching_manifest_version(
+    git_repository, current, tags, expected
+):
     path = git_repository / MANIFEST
     manifest = json.loads(path.read_text(encoding="utf-8"))
     manifest["version"] = current
