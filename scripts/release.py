@@ -17,8 +17,8 @@ PRERELEASE_PATTERN = re.compile(
     r"(?:0|[1-9][0-9]*))rc(?P<number>[1-9][0-9]*)"
 )
 BETA_PATTERN = re.compile(
-    r"(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\."
-    r"(?:0|[1-9][0-9]*)b[1-9][0-9]*"
+    r"(?P<base>(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\."
+    r"(?:0|[1-9][0-9]*))b(?P<number>[1-9][0-9]*)"
 )
 
 
@@ -45,7 +45,7 @@ def select_version(current: str, bump: str, override: str = "") -> str:
 
 
 def parse_release_version(value: str) -> tuple[tuple[int, int, int], bool]:
-    if match := PRERELEASE_PATTERN.fullmatch(value):
+    if match := PRERELEASE_PATTERN.fullmatch(value) or BETA_PATTERN.fullmatch(value):
         return parse_version(match["base"]), True
     return parse_version(value), False
 
@@ -62,6 +62,15 @@ def select_prerelease(root: Path, version: str) -> str:
         if match and match["base"] == version:
             numbers.append(int(match["number"]))
     return f"{version}rc{max(numbers, default=0) + 1}"
+
+
+def select_beta(root: Path, version: str) -> str:
+    numbers = []
+    for tag in git(root, "tag", "--list", f"v{version}b*").splitlines():
+        match = BETA_PATTERN.fullmatch(tag.removeprefix("v"))
+        if match and match["base"] == version:
+            numbers.append(int(match["number"]))
+    return f"{version}b{max(numbers, default=0) + 1}"
 
 
 def release_baseline(current: str, pages: list) -> str:
@@ -86,13 +95,22 @@ def git(root: Path, *arguments: str) -> str:
 
 
 def prepare(
-    root: Path, pages: list, bump: str, override: str, prerelease: bool = False
+    root: Path,
+    pages: list,
+    bump: str,
+    override: str,
+    prerelease: bool = False,
+    beta: bool = False,
 ) -> dict[str, str]:
+    if prerelease and beta:
+        raise ValueError("Choose a release candidate or a beta, not both.")
     check_readiness(root, require_integration=True)
     manifest_path = root / MANIFEST
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     version = select_version(release_baseline(manifest["version"], pages), bump, override)
-    if prerelease:
+    if beta:
+        version = select_beta(root, version)
+    elif prerelease:
         version = select_prerelease(root, version)
     result = subprocess.run(
         ["git", "show-ref", "--verify", "--quiet", f"refs/tags/v{version}"], cwd=root
@@ -117,15 +135,30 @@ def verify_release_metadata(previous: dict, candidate: dict, version: str) -> No
         raise ValueError("Release commit must change only manifest.version.")
 
 
-def recover(root: Path, version: str) -> dict[str, str]:
+def recover(root: Path, version: str, base: str = "") -> dict[str, str]:
     _, prerelease = parse_release_version(version)
+    beta = is_beta(version)
+    if beta != bool(base):
+        raise ValueError(
+            "Beta recovery requires the branch commit; other recovery must not pass one."
+        )
     if git(root, "cat-file", "-t", f"refs/tags/v{version}") != "tag":
         raise ValueError("Recovery requires an annotated release tag.")
     candidate = git(root, "rev-parse", f"refs/tags/v{version}^{{commit}}")
     parents = git(root, "rev-list", "--parents", "-n", "1", candidate).split()
     if len(parents) != 2:
         raise ValueError("Expected a release commit with exactly one parent.")
-    git(root, "merge-base", "--is-ancestor", parents[1] if prerelease else candidate, "origin/main")
+    if beta:
+        if parents[1] != git(root, "rev-parse", f"{base}^{{commit}}"):
+            raise ValueError("Beta tag was not created from the current branch commit.")
+    else:
+        git(
+            root,
+            "merge-base",
+            "--is-ancestor",
+            parents[1] if prerelease else candidate,
+            "origin/main",
+        )
     message = git(root, "show", "-s", "--format=%B", candidate)
     if f"SmartHass-Release: {version}" not in message.splitlines():
         raise ValueError("Tag does not point to a recognized release commit.")
@@ -136,6 +169,34 @@ def recover(root: Path, version: str) -> dict[str, str]:
     manifest = json.loads(git(root, "show", f"{candidate}:{MANIFEST.as_posix()}"))
     verify_release_metadata(previous, manifest, version)
     return {"version": version, "candidate": candidate}
+
+
+def remote_tag_state(root: Path, version: str, candidate: str, remote: str = "origin") -> str:
+    """Return "missing" or "match"; reject lightweight or differently targeted tags."""
+    tag = f"refs/tags/v{version}"
+    output = git(root, "ls-remote", "--tags", remote, tag, f"{tag}^{{}}")
+    refs = {}
+    for line in output.splitlines():
+        sha, _, name = line.partition("\t")
+        refs[name] = sha
+    if tag not in refs:
+        return "missing"
+    if f"{tag}^{{}}" not in refs:
+        raise ValueError(f"Remote tag v{version} is lightweight.")
+    if refs[f"{tag}^{{}}"] != candidate:
+        raise ValueError(f"Remote tag v{version} points at a different commit.")
+    return "match"
+
+
+def release_state(pages: list, version: str) -> str:
+    """Return "missing" or "published"; reject drafts and non-prerelease releases."""
+    tag = f"v{version}"
+    matches = [r for page in pages for r in page if r["tag_name"] == tag]
+    if not matches:
+        return "missing"
+    if len(matches) > 1 or matches[0]["draft"] or not matches[0]["prerelease"]:
+        raise ValueError(f"A draft, duplicate or non-prerelease release conflicts with {tag}.")
+    return "published"
 
 
 def check_readiness(root: Path, *, require_integration: bool = False) -> bool:
@@ -191,12 +252,17 @@ def check_readiness(root: Path, *, require_integration: bool = False) -> bool:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=["check", "prepare", "recover"])
+    parser.add_argument(
+        "command", choices=["check", "prepare", "recover", "tag-state", "release-state"]
+    )
     parser.add_argument("--require-integration", action="store_true")
     parser.add_argument("--bump", choices=["patch", "minor", "major"], default="patch")
     parser.add_argument("--version", default="")
     parser.add_argument("--releases", type=Path)
     parser.add_argument("--prerelease", action="store_true")
+    parser.add_argument("--beta", action="store_true")
+    parser.add_argument("--base", default="")
+    parser.add_argument("--candidate", default="")
     arguments = parser.parse_args()
     try:
         if arguments.command == "check":
@@ -210,13 +276,24 @@ def main() -> None:
         elif arguments.command == "recover":
             if arguments.prerelease:
                 raise ValueError("Recovery determines release type from the version.")
-            values = recover(ROOT, arguments.version)
+            values = recover(ROOT, arguments.version, arguments.base)
+        elif arguments.command == "tag-state":
+            values = {"state": remote_tag_state(ROOT, arguments.version, arguments.candidate)}
+        elif arguments.command == "release-state":
+            if arguments.releases is None:
+                raise ValueError(
+                    "release-state requires --releases with paginated GitHub release JSON."
+                )
+            pages = json.loads(arguments.releases.read_text(encoding="utf-8"))
+            values = {"state": release_state(pages, arguments.version)}
         else:
             if arguments.releases is None:
                 raise ValueError("prepare requires --releases with paginated GitHub release JSON.")
             pages = json.loads(arguments.releases.read_text(encoding="utf-8"))
-            values = prepare(ROOT, pages, arguments.bump, arguments.version, arguments.prerelease)
-        if arguments.command != "check":
+            values = prepare(
+                ROOT, pages, arguments.bump, arguments.version, arguments.prerelease, arguments.beta
+            )
+        if "version" in values:
             values["prerelease"] = str(parse_release_version(values["version"])[1]).lower()
     except (KeyError, OSError, TypeError, ValueError, subprocess.CalledProcessError) as error:
         parser.exit(1, f"Release preflight failed: {error}\n")

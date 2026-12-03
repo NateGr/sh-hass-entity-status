@@ -72,13 +72,29 @@ To recover, pass the full version (for example `1.0.12rc1`) to
 
 ### Beta test builds
 
-To publish a branch beta before merging, set the manifest to a beta version
-such as `1.1.1b1`, then run **Actions → Release** on that branch with
-`prerelease` enabled and `dry-run` disabled. The workflow validates the branch
-commit, requires a new `bN` manifest version, and publishes an annotated tag and
-GitHub prerelease pointing at that exact commit; it does not modify the branch.
-The branch-only publish path cannot create stable releases or RCs. Beta versions
-remain ignored when calculating the next stable release baseline.
+Run **Actions → Release** on any branch other than `main` (leave `dry-run`
+disabled; `prerelease` is ignored there). A non-main run is always a beta. On
+`main`, `prerelease` still publishes an RC and an unchecked run publishes a
+stable release.
+
+The workflow picks the next stable version from `bump`/`version` plus the next
+free `bN` (for example `1.1.2b1`, then `1.1.2b2`), writes it into the manifest
+only inside a local release commit whose parent is the branch commit, validates
+that commit, pushes only its annotated tag and publishes a GitHub prerelease
+(not latest). The branch is never modified, so there is nothing to merge and
+the manifest on the branch does not need editing. Betas are ignored when
+calculating the next stable release baseline. Testers enable HACS's
+**Pre-release** switch.
+
+If the tag push succeeds but publication fails, rerun the workflow on the same
+branch commit with `recover-version` set to the full beta version (for example
+`1.1.2b1`). Recovery resumes only an annotated tag whose manifest-only release
+commit sits directly on the current branch commit, then publishes the
+prerelease; a compatible existing prerelease is reported as already published.
+Tags that are lightweight or point elsewhere, drafts, non-prerelease releases,
+or a branch that has since advanced are rejected and need manual maintainer
+resolution. Rerunning without `recover-version` after the branch moves creates
+the next `bN` instead. Never move or delete a pushed beta tag to force a retry.
 
 ### Dry runs
 
@@ -86,8 +102,8 @@ remain ignored when calculating the next stable release baseline.
 merging, run the workflow on the feature branch with `dry-run` enabled. It uses
 the same release script and validation action on a candidate based on the
 branch, but does not use the release environment or App credentials, push, or
-publish. Non-dry branch runs are limited to beta prereleases; stable releases
-and recovery remain restricted to `main`. Private repositories may run dry
+publish. Non-dry branch runs are always beta prereleases; stable releases, RCs
+and non-beta recovery remain restricted to `main`. Private repositories may run dry
 runs, but production releases require public visibility and HACS validation.
 
 ### Bundled dashboard card
@@ -139,8 +155,13 @@ App token.
 1. Install the release App only on `NateGr/sh-hass-entity-status` with
    **Contents: read and write** and required metadata access. Avoid
    administration or workflow permissions.
-2. Restrict the `release` environment to `main`. Add a required reviewer only
-   if manual approval is wanted.
+2. Limit the `release` environment's deployment branches to `main` plus the
+   specific beta branches you approve (for example `beta/*`, kept to branches
+   only maintainers can push; never `*`). Require a reviewer for the
+   environment, and enable "prevent self-review" if others can approve, so a
+   branch run cannot reach the App credentials without approval. Store the
+   credentials only as environment secrets, never as repository secrets, and
+   remove broad branch patterns when no beta is in flight.
 3. Store the App client ID as environment variable `RELEASE_APP_CLIENT_ID` and
    the private key as environment secret `RELEASE_APP_PRIVATE_KEY`. Never
    commit or share the key.
