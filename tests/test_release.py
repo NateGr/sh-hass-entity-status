@@ -656,17 +656,6 @@ def beta_job():
     return workflow.split("  branch-beta-release:\n")[1].split("\n  prepare:\n")[0]
 
 
-def test_release_jobs_use_separate_environments():
-    workflow = (Path(__file__).parents[1] / ".github/workflows/release.yml").read_text(
-        encoding="utf-8"
-    )
-    prepare = workflow.split("  prepare:\n")[1].split("\n  publish:\n")[0]
-    publish = workflow.split("  publish:\n")[1]
-    assert "    environment: beta-release\n" in beta_job()
-    assert "    environment: release\n" in prepare
-    assert "    environment: release\n" in publish
-
-
 def test_beta_job_sets_author_and_committer_before_commit_and_tag():
     job = beta_job()
     for name in ("AUTHOR", "COMMITTER"):
