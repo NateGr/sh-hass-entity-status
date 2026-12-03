@@ -64,8 +64,11 @@ def select_prerelease(root: Path, version: str) -> str:
     return f"{version}rc{max(numbers, default=0) + 1}"
 
 
-def select_beta(root: Path, version: str) -> str:
+def select_beta(root: Path, version: str, current: str) -> str:
     numbers = []
+    if match := BETA_PATTERN.fullmatch(current):
+        if match["base"] == version:
+            numbers.append(int(match["number"]))
     for tag in git(root, "tag", "--list", f"v{version}b*").splitlines():
         match = BETA_PATTERN.fullmatch(tag.removeprefix("v"))
         if match and match["base"] == version:
@@ -109,7 +112,7 @@ def prepare(
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     version = select_version(release_baseline(manifest["version"], pages), bump, override)
     if beta:
-        version = select_beta(root, version)
+        version = select_beta(root, version, manifest["version"])
     elif prerelease:
         version = select_prerelease(root, version)
     result = subprocess.run(

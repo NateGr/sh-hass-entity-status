@@ -546,6 +546,34 @@ def test_beta_version_is_next_stable_with_incrementing_number(git_repository):
     assert prepare(git_repository, [], "patch", "", beta=True) == {"version": "0.2.1b8"}
 
 
+@pytest.mark.parametrize(
+    ("current", "tags", "expected"),
+    [
+        ("0.2.1b1", (), "0.2.1b2"),
+        ("0.2.1b7", ("v0.2.1b2",), "0.2.1b8"),
+        ("0.2.1b2", ("v0.2.1b7",), "0.2.1b8"),
+        ("0.3.0b7", (), "0.2.1b1"),
+    ],
+)
+def test_beta_allocation_includes_matching_manifest_version(git_repository, current, tags, expected):
+    path = git_repository / MANIFEST
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest["version"] = current
+    path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    run_git(git_repository, "add", MANIFEST.as_posix())
+    run_git(git_repository, "commit", "-m", "Set existing beta version")
+    for tag in tags:
+        run_git(git_repository, "tag", tag)
+    pages = [[{"tag_name": "v0.2.0", "draft": False, "prerelease": False}]]
+
+    assert prepare(git_repository, pages, "patch", "", beta=True) == {"version": expected}
+    candidate = json.loads(path.read_text(encoding="utf-8"))
+    verify_release_metadata(manifest, candidate, expected)
+    assert run_git(git_repository, "diff", "--name-only") == MANIFEST.as_posix()
+    run_git(git_repository, "add", MANIFEST.as_posix())
+    run_git(git_repository, "commit", "-m", "Create beta release")
+
+
 def test_beta_and_release_candidate_are_exclusive(git_repository):
     with pytest.raises(ValueError, match="not both"):
         prepare(git_repository, [], "patch", "", prerelease=True, beta=True)
