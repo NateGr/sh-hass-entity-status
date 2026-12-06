@@ -6,4 +6,4 @@ pytest-socket==0.8.0
 mypy==2.4.1
 ruff==0.17.6
 homeassistant==2026.9.0
-home-assistant-frontend==20260826.4
+home-assistant-frontend==20261125.4
