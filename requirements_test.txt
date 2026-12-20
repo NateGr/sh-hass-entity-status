@@ -3,7 +3,7 @@ pytest-homeassistant-custom-component==0.13.363
 pytest-asyncio==1.4.0
 pytest-cov==7.1.0
 pytest-socket==0.8.0
-mypy==2.4.1
-ruff==0.17.6
+mypy==2.5.0
+ruff==0.17.8
 homeassistant==2026.9.0
-home-assistant-frontend==20260826.4
+home-assistant-frontend==20261125.6
